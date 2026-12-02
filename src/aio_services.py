@@ -250,4 +250,5 @@ def source_registry():
         ["OpenSky Network","Aviation","Live state vectors","Not connected","Planned"],
         ["Maritime/AIS providers","Shipping","Vessel positions and port events","Not connected","Planned"],
         ["Authorized webcam publishers","Public media","Public embeddable streams","Not connected","Planned"],
+        ["AIO Local SQLite","Data Platform","Append-only local snapshots and ingestion history","On demand","Connected"],
     ]
