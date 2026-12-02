@@ -54,7 +54,7 @@ def get_live_aircraft(region="India"):
                 "longitude": state[5],
                 "latitude": state[6],
                 "baro_altitude_m": state[7],
-                "on_ground": bool(state[8]),
+                "on_ground": state[8],
                 "velocity_ms": state[9],
                 "heading_deg": state[10],
                 "vertical_rate_ms": state[11] if len(state) > 11 else None,
