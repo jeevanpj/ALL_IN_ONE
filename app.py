@@ -121,72 +121,92 @@ elif page=="Transport":
             else:
                 st.warning("Airport reference data is currently unavailable.")
         elif air_tab=="Live flight tracker":
-            st.markdown("#### Live aircraft positions")
-            st.caption("Aircraft transmitting ADS-B/Mode S data to OpenSky in the selected region. Coverage varies; aircraft outside receiver coverage or without a usable position will not appear.")
+            st.markdown("#### Live air traffic")
+            st.caption("All aircraft currently reporting usable positions to OpenSky in the selected region. Coverage depends on receiver visibility; this is not every aircraft worldwide.")
             region=st.selectbox("Airspace region",list(REGIONS),index=0,key="aio_flight_region")
-            refresh=st.button("Refresh aircraft positions",key="aio_flight_refresh")
+            refresh=st.button("Refresh live air traffic",key="aio_flight_refresh")
             if refresh:
                 get_live_aircraft.clear()
             aircraft=get_live_aircraft(region)
             if aircraft.empty:
                 st.warning(aircraft.attrs.get("error","No aircraft positions returned for this region."))
             else:
-                st.caption(f"OpenSky · Retrieved {aircraft.attrs.get('retrieved_at')} · {len(aircraft):,} aircraft with usable positions · Refresh is rate-limited and cached for 60 seconds.")
+                # Keep a short in-session history so successive refreshes can draw movement trails.
+                history_key=f"aio_air_history_{region}"
+                history=st.session_state.get(history_key,[])
+                snapshot=aircraft[["icao24","callsign","longitude","latitude","heading_deg","last_contact"]].copy()
+                snapshot["captured_at"]=datetime.now(timezone.utc).isoformat(timespec="seconds")
+                history.append(snapshot.to_dict("records"))
+                history=history[-8:]
+                st.session_state[history_key]=history
+
+                current=aircraft.copy()
+                current["plane_symbol"]="✈"
+                m1,m2,m3=st.columns(3)
+                with m1: st.metric("Aircraft visible",f"{len(current):,}")
+                with m2: st.metric("Airspace",region)
+                with m3: st.metric("Last retrieved",aircraft.attrs.get("retrieved_at","—"))
+                st.caption("Plane markers show reported heading. Trail lines are built from positions captured during your refreshes in this browser session; they are not a full historical flight route.")
+
+                # Build one short trail per aircraft from this session's successive snapshots.
+                trails=[]
+                for hex_id in current["icao24"].astype(str):
+                    coords=[]
+                    for old_snapshot in history:
+                        for point in old_snapshot:
+                            if str(point.get("icao24"))==hex_id and point.get("longitude") is not None and point.get("latitude") is not None:
+                                coord=[point["longitude"],point["latitude"]]
+                                if not coords or coord!=coords[-1]:
+                                    coords.append(coord)
+                    if len(coords)>1:
+                        trails.append({"icao24":hex_id,"path":coords})
+                layers=[]
+                if trails:
+                    layers.append(pdk.Layer(
+                        "PathLayer",data=trails,get_path="path",
+                        get_color=[255,174,92,175],get_width=2,width_min_pixels=2,
+                        pickable=True,auto_highlight=True
+                    ))
+                layers.append(pdk.Layer(
+                    "TextLayer",data=current,
+                    get_position="[longitude, latitude]",get_text="plane_symbol",
+                    get_size=18,get_angle="heading_deg",get_color=[102,230,178,255],
+                    get_alignment_baseline="'center'",get_pixel_offset=[0,0],
+                    size_min_pixels=12,size_max_pixels=22,pickable=True
+                ))
+                view=pdk.ViewState(
+                    latitude=float(current["latitude"].mean()),
+                    longitude=float(current["longitude"].mean()),zoom=3,pitch=0
+                )
+                st.pydeck_chart(pdk.Deck(
+                    layers=layers,initial_view_state=view,
+                    map_style="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+                    tooltip={"text":"{callsign} · {icao24}\nAltitude: {baro_altitude_m} m"}
+                ),use_container_width=True)
+
                 flight_options={
                     f"{row.callsign} · {row.icao24}": row.icao24
-                    for row in aircraft.itertuples(index=False)
+                    for row in current.itertuples(index=False)
                 }
-                selected_label=st.selectbox("Select a flight / aircraft",list(flight_options),key="aio_selected_flight")
+                selected_label=st.selectbox("Select a plane to inspect",list(flight_options),key="aio_selected_flight")
                 selected_icao=flight_options[selected_label]
-                selected=aircraft[aircraft["icao24"]==selected_icao].iloc[0]
+                selected=current[current["icao24"]==selected_icao].iloc[0]
                 m1,m2,m3,m4=st.columns(4)
                 with m1: st.metric("Callsign",str(selected["callsign"]))
                 with m2: st.metric("Altitude",f"{selected['baro_altitude_m']:.0f} m" if pd.notna(selected["baro_altitude_m"]) else "—")
                 with m3: st.metric("Speed",f"{selected['velocity_ms']*3.6:.0f} km/h" if pd.notna(selected["velocity_ms"]) else "—")
                 with m4: st.metric("Heading",f"{selected['heading_deg']:.0f}°" if pd.notna(selected["heading_deg"]) else "—")
-                st.write(f"**Origin country:** {selected['origin_country']}  ·  **Last contact:** {selected['last_contact_utc'] or 'Unavailable'}  ·  **On ground:** {('Yes' if selected['on_ground'] else 'No') if pd.notna(selected['on_ground']) else 'Unknown'}")
+                st.write(f"**Aircraft ID:** {selected_icao} · **Origin country:** {selected['origin_country']} · **Last contact:** {selected['last_contact_utc'] or 'Unavailable'}")
                 st.write(f"**Current reported position:** {selected['latitude']:.5f}, {selected['longitude']:.5f}")
-                show_track=st.button("Show this aircraft's flight path",key="aio_show_flight_track")
-                if show_track:
-                    st.session_state["aio_track_icao24"]=selected_icao
-                track=[]
-                if st.session_state.get("aio_track_icao24")==selected_icao:
-                    with st.spinner("Loading aircraft track..."):
-                        track=get_live_aircraft_track(selected_icao)
-                layers=[]
-                if track:
-                    path_df=pd.DataFrame(track)
-                    path_df=path_df.dropna(subset=["longitude","latitude"])
-                    if not path_df.empty:
-                        layers.append(pdk.Layer(
-                            "PathLayer",data=[{"path":path_df[["longitude","latitude"]].values.tolist()}],
-                            get_path="path",get_color=[255,174,92,220],get_width=5,width_min_pixels=3,pickable=True
-                        ))
-                marker=pd.DataFrame([{"longitude":selected["longitude"],"latitude":selected["latitude"],"label":selected["callsign"]}])
-                layers.append(pdk.Layer(
-                    "ScatterplotLayer",data=marker,get_position="[longitude, latitude]",
-                    get_fill_color=[102,230,178,240],get_radius=9000,radius_min_pixels=7,radius_max_pixels=18,
-                    pickable=True
-                ))
-                view=pdk.ViewState(latitude=float(selected["latitude"]),longitude=float(selected["longitude"]),zoom=5,pitch=0)
-                st.pydeck_chart(pdk.Deck(
-                    layers=layers,initial_view_state=view,
-                    map_style="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
-                    tooltip={"text":"{label}"}
-                ),use_container_width=True)
-                if track:
-                    st.caption(f"Track points: {len(track)} · OpenSky experimental track endpoint · Last point may lag the current position.")
-                elif st.session_state.get("aio_track_icao24")==selected_icao:
-                    st.info("No track path was returned for this aircraft. Its current position is still shown above.")
-                st.markdown("#### Aircraft currently visible in this region")
-                visible=aircraft[["callsign","icao24","origin_country","baro_altitude_m","velocity_ms","heading_deg","last_contact_utc","on_ground"]].copy()
+                st.markdown("#### Aircraft currently visible")
+                visible=current[["callsign","icao24","baro_altitude_m","velocity_ms","heading_deg","last_contact_utc"]].copy()
                 visible["velocity_ms"]=pd.to_numeric(visible["velocity_ms"],errors="coerce")*3.6
                 visible=visible.rename(columns={
-                    "callsign":"Callsign","icao24":"Aircraft ID","origin_country":"Origin country",
-                    "baro_altitude_m":"Altitude (m)","velocity_ms":"Speed (km/h)",
-                    "heading_deg":"Heading (°)","last_contact_utc":"Last contact (UTC)","on_ground":"On ground"
+                    "callsign":"Callsign","icao24":"Aircraft ID","baro_altitude_m":"Altitude (m)",
+                    "velocity_ms":"Speed (km/h)","heading_deg":"Heading (°)","last_contact_utc":"Last contact (UTC)"
                 })
-                st.dataframe(visible.head(150),use_container_width=True,hide_index=True)
+                st.dataframe(visible.head(250),use_container_width=True,hide_index=True)
+                st.caption(f"Source: OpenSky Network · Retrieved {aircraft.attrs.get('retrieved_at')} · API credits and coverage limits apply.")
         else:
             st.markdown("#### Airport arrivals and departures")
             st.info("A genuinely live arrivals/departures board is not connected yet. OpenSky's airport arrival/departure endpoints provide delayed historical flight records, not live gate, schedule, delay or landed status. AIO will not present those as live.")
