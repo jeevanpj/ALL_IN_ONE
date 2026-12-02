@@ -2,7 +2,7 @@
 
 **The Entire World. One Platform.**
 
-ALL IN ONE (AIO) is a unified global public-data intelligence workspace. Release 0.1 brings weather and air-quality model output, recent earthquake events, indexed world-news coverage and annual economic indicators into one coherent Streamlit application.
+ALL IN ONE (AIO) is a unified global public-data intelligence workspace. Release 0.1 brings weather and air-quality model output, recent earthquake events, Google News RSS headline search and annual economic indicators into one coherent Streamlit application.
 
 > **Scope:** This is a working public-data MVP, not yet the complete global platform vision. Aviation, maritime, public webcams, rail/road mobility, persistent warehouse, AI retrieval, knowledge graphs and forecasting models are future releases. Those features are not represented as live in this release.
 
@@ -10,11 +10,11 @@ ALL IN ONE (AIO) is a unified global public-data intelligence workspace. Release
 
 | Module | What it does | Provider | Data type |
 |---|---|---|---|
-| Command Center | Signal overview, earthquakes, Bengaluru weather, headlines, world GDP | USGS, Open-Meteo, GDELT, World Bank | Mixed |
+| Command Center | Signal overview, earthquakes, Bengaluru weather, headlines, world GDP | USGS, Open-Meteo, Google News RSS, SportScore, World Bank | Mixed |
 | Global Map | Recent earthquake locations and configured city reference points | USGS, configured coordinates | Recent events/reference points |
 | Weather & Air | Current model conditions, seven-day forecast and air-quality values | Open-Meteo | Model output/forecast |
 | Earthquakes | Time window, magnitude filter, event table and CSV export | USGS ComCat | Recent catalogue events |
-| World News | Keyword search with original publisher links | GDELT DOC API | Indexed article metadata |
+| World News | Keyword search with publisher links and available thumbnails | Google News RSS | Headline metadata |\n| Sports | Match scores and listed fixtures for cricket, football, basketball and tennis | SportScore | Provider match feed |
 | World Economy | Annual GDP, population, inflation, unemployment and emissions indicators | World Bank | Historical annual statistics |
 | Sources & Status | Provider registry and freshness/usage notes | Project registry | Configuration metadata |
 
@@ -72,7 +72,7 @@ GitHub repository hosting does not automatically create a live dashboard URL; a 
 - **World Bank:** [Indicators API](https://datahelpdesk.worldbank.org/knowledgebase/topics/125589-developer-information). Values are annual and may be published with a reporting delay.
 - **Basemap:** CARTO-hosted style. Review the provider's current tile/style usage terms before scaling; do not assume unlimited free map tile access.
 
-Cache durations reduce duplicate requests (weather 15 minutes, earthquakes 2 minutes, news 15 minutes, air quality 30 minutes, World Bank 24 hours). Cache TTL is not a promise of provider freshness or uptime.
+Cache durations reduce duplicate requests (weather 15 minutes, earthquakes 2 minutes, news 10 minutes, sports 1 minute, air quality 30 minutes, World Bank 24 hours). Cache TTL is not a promise of provider freshness or uptime.
 
 ## Repository structure
 
