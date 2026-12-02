@@ -6,6 +6,7 @@ import streamlit as st
 
 HEADERS = {"User-Agent": "ALL-IN-ONE-Global-Intelligence/0.1 public-data-app"}
 TIMEOUT = 18
+NEWS_TIMEOUT = 50
 CITY_CATALOG = {
     "Bengaluru": (12.9716, 77.5946), "Delhi": (28.6139, 77.2090),
     "Mumbai": (19.0760, 72.8777), "Singapore": (1.3521, 103.8198),
@@ -16,8 +17,8 @@ CITY_CATALOG = {
 def utc_now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
-def _json(url, params=None):
-    response = requests.get(url, params=params, headers=HEADERS, timeout=TIMEOUT)
+def _json(url, params=None, timeout=TIMEOUT):
+    response = requests.get(url, params=params, headers=HEADERS, timeout=timeout)
     response.raise_for_status()
     return response.json()
 
@@ -90,7 +91,7 @@ def get_news(query="world", limit=20, timespan="24h"):
         data = _json("https://api.gdeltproject.org/api/v2/doc/doc", {
             "query": query or "world", "mode": "artlist", "format": "json",
             "sort": "DateDesc", "maxrecords": min(max(int(limit),1),50), "timespan": timespan
-        })
+        }, timeout=NEWS_TIMEOUT)
         return [{
             "title": a.get("title"), "url": a.get("url"), "domain": a.get("domain"),
             "seendate": a.get("seendate"), "language": a.get("language"),
