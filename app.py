@@ -54,7 +54,7 @@ with st.sidebar:
     st.markdown('<div class="aio-brand">ALL IN <span>ONE</span></div>',unsafe_allow_html=True)
     st.caption("THE ENTIRE WORLD. ONE PLATFORM.")
     st.markdown("---")
-    page=st.radio("WORKSPACE",["World News","Sports","Command Center","Global Map","Weather & Air","Earthquakes","World Economy","Data Storage","Sources & Status","About AIO"])
+    page=st.radio("WORKSPACE",["World News","Sports","Command Center","Transport","Global Map","Weather & Air","Earthquakes","World Economy","Data Storage","Sources & Status","About AIO"])
     st.markdown("---")
     st.caption("DATA PRINCIPLES")
     st.caption("• Public and permitted sources")
@@ -91,6 +91,48 @@ if page=="Command Center":
                 st.markdown("---")
         else: st.info("No indexed articles returned.")
     st.caption("The dashboard only displays values returned by its providers. Data can be delayed, revised or temporarily unavailable.")
+
+elif page=="Transport":
+    header("GLOBAL MOBILITY / TRANSPORT INTELLIGENCE","Move around the world.","Explore transport networks through four connected domains: air, road, water and rail. Each dataset will show its provider, coverage and update time.")
+    transport_mode=st.radio("TRANSPORT MODE",["By Air","By Road","By Water","By Train"],horizontal=True,key="aio_transport_mode")
+    st.markdown("---")
+    if transport_mode=="By Air":
+        st.markdown("### Aviation intelligence")
+        st.write("Airports are infrastructure reference data. Flight positions, schedules and operational events are separate feeds and will only appear when a suitable provider is connected.")
+        air_tab=st.radio("AIR DATA",["Airports","Flight data"],horizontal=True,key="aio_air_tab")
+        if air_tab=="Airports":
+            airports=get_airports()
+            if not airports.empty:
+                airport_region=st.selectbox("Airport region",["Worldwide","India only"],key="aio_transport_airport_region")
+                if airport_region=="India only":
+                    airports=airports[airports["iso_country"].astype(str).str.upper()=="IN"].copy()
+                st.metric("Airports in selected view",f"{len(airports):,}")
+                if not airports.empty:
+                    airport_view=airports.rename(columns={"latitude_deg":"latitude","longitude_deg":"longitude"})
+                    map_points(airport_view,"latitude","longitude","{name}\\n{municipality}, {iso_country}\\nIATA: {iata_code} · ICAO: {icao_code}",[92,174,255,175],9000)
+                    st.dataframe(airports[["name","municipality","iso_country","iata_code","icao_code","type"]].head(200),use_container_width=True,hide_index=True)
+                    st.caption("OurAirports public-domain reference data. The table shows up to 200 rows; the map uses all filtered records.")
+                else:
+                    st.info("No airports matched the selected region.")
+                st.caption(f"Source: OurAirports · Retrieved: {airports.attrs.get('retrieved_at','timestamp unavailable')} · Reference data only; not live operational status.")
+            else:
+                st.warning("Airport reference data is currently unavailable.")
+        else:
+            st.markdown("#### Flight tracking and operations")
+            st.info("Live aircraft positions, flight numbers, origins, destinations, departures and arrivals are not connected yet. This area will be populated only after a flight-data provider is integrated and its access limits are checked.")
+            st.caption("Planned provider evaluation: OpenSky Network and other permitted aviation data sources. Coverage, authentication and refresh frequency will be shown before presenting any feed as live.")
+    elif transport_mode=="By Road":
+        st.markdown("### Road intelligence")
+        st.info("Road network, highway, traffic-flow and incident layers are planned. No live traffic feed is connected yet.")
+        st.caption("Road geometry and live traffic are different datasets; traffic status will only be shown when a reliable provider is available.")
+    elif transport_mode=="By Water":
+        st.markdown("### Maritime intelligence")
+        st.info("Ports, vessel positions, shipping routes and maritime events are planned. No live AIS vessel feed is connected yet.")
+        st.caption("Public port locations can be added as reference data; vessel positions require a permitted AIS provider.")
+    else:
+        st.markdown("### Rail intelligence")
+        st.info("Rail networks, stations, train routes, schedules and running status are planned. No live train-status feed is connected yet.")
+        st.caption("Rail infrastructure reference data will be kept separate from real-time train movement and delay information.")
 
 elif page=="Global Map":
     header("GEOSPATIAL / EXPLORER","Global event map.","Explore recent USGS earthquake events and configured city reference points. This is an event explorer, not a turn-by-turn navigation service.")
