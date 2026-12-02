@@ -1,18 +1,27 @@
-# AIO architecture
+# AIO architecture and release boundary
 
-The Streamlit interface is in `app.py`. Public API adapters, response parsing, cache policy and source metadata live in `src/aio_services.py`.
+## Product shape
+AIO is one application with a shared navigation shell, source registry and provenance rules. Modules are views over shared public-data adapters.
 
-Current connectors:
-- Open-Meteo Forecast API and Air Quality API
-- USGS ComCat GeoJSON summary feeds
-- GDELT DOC article index
-- World Bank Indicators API
+## Release 0.1 runtime
+- `app.py`: Streamlit presentation layer and navigation.
+- `src/aio_services.py`: API requests, parsing, normalization and cache policies.
+- `src/aio_live_data_collector.py`: local on-demand JSON/CSV archive for weather and earthquake data.
+- `config/source_registry.csv`: provider and integration metadata.
+- `sql/aio_database_schema.sql`: PostgreSQL starter schema; the dashboard currently runs without PostgreSQL.
 
-Time semantics:
-- event_time: source-reported time an event occurred
-- seen/published time: time supplied by publisher or index
-- retrieved_at: time AIO fetched the response
-- forecast: model output about future conditions
-- historical: a past statistical observation
+## Connected public sources
+- Open-Meteo Forecast and Air Quality APIs: model products, not ground-station observations.
+- USGS ComCat GeoJSON: recent event catalogue; source event time differs from AIO retrieval time.
+- GDELT DOC API: indexed article metadata and publisher URLs; no full-article republication.
+- World Bank Indicators API: annual historical indicators, subject to reporting delay.
+- CARTO GL style: configured basemap; review usage terms before scaling.
 
-Future data adapters must declare their source documentation, licence, geography, authentication, quota, update cadence, parsing rules, cache TTL, failure behaviour and tests. The MVP fetches on demand with Streamlit caching; it is not a persistent scheduler or continuously running warehouse.
+## Execution model
+The dashboard makes on-demand requests and applies Streamlit cache TTLs. The local collector runs only when manually started or scheduled by the user. Release 0.1 does not include a persistent scheduler or continuously running warehouse.
+
+## Provenance
+Keep provider event time, publication/index-seen time, AIO retrieval time, source URL and data-type semantics distinct. Cache TTL is not a guarantee of upstream freshness.
+
+## Future adapter acceptance checklist
+Record official docs, licence and attribution, geography, authentication, quotas, update cadence, response schema, quality checks, cache policy, outage behaviour and automated tests before adding a connector.
