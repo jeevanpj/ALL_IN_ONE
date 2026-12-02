@@ -11,3 +11,4 @@ SRC009,SportScore,Sports,Cricket football basketball tennis match scores and fix
 SRC010,AIO Local SQLite,Data Platform,Append-only local snapshots and ingestion history,data/aio_platform.db,Local file,On demand,Connected in MVP
 
 SRC011,OurAirports,Transport,Major and medium airports with scheduled-service reference data,https://davidmegginson.github.io/ourairports-data/airports.csv,None,86400,Connected reference data
+SRC012,OAG Flight Info API,Transport,Route schedules and flight status,https://api.oag.com/flight-instances/,Free developer key,On demand,Optional free-tier integration
