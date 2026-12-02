@@ -103,3 +103,58 @@ def get_live_aircraft_track(icao24):
         return points
     except (requests.RequestException, ValueError, TypeError):
         return []
+
+
+@st.cache_data(ttl=900, show_spinner=False)
+def search_route_flights(origin, destination, travel_date):
+    """Search scheduled flights between two IATA airports through OAG.
+
+    Requires OAG_SUBSCRIPTION_KEY in Streamlit secrets. Free tier is limited;
+    do not call until the user submits a route search.
+    """
+    origin = str(origin or "").strip().upper()
+    destination = str(destination or "").strip().upper()
+    if len(origin) != 3 or len(destination) != 3 or origin == destination:
+        return {"error": "Enter two different three-letter IATA airport codes.", "flights": []}
+    try:
+        api_key = st.secrets.get("OAG_SUBSCRIPTION_KEY", "")
+    except Exception:
+        api_key = ""
+    if not api_key:
+        return {
+            "error": "Flight search needs a free OAG developer API key. Create an account without a credit card, then add OAG_SUBSCRIPTION_KEY to Streamlit Cloud → App settings → Secrets.",
+            "flights": [],
+            "setup_url": "https://developers.oag.com/"
+        }
+    date_text = travel_date.strftime("%Y-%m-%d")
+    try:
+        response = requests.get(
+            "https://api.oag.com/flight-instances/",
+            params={
+                "DepartureDateTime": date_text,
+                "ArrivalDateTime": date_text,
+                "DepartureAirport": origin,
+                "ArrivalAirport": destination,
+                "CodeType": "IATA,ICAO",
+                "version": "v2",
+            },
+            headers={"Subscription-Key": api_key, "Accept": "application/json"},
+            timeout=25,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        data = payload.get("data", payload) if isinstance(payload, dict) else payload
+        if isinstance(data, dict):
+            data = data.get("flightInstances", data.get("flights", data.get("items", [])))
+        rows = data if isinstance(data, list) else []
+        return {
+            "flights": rows[:10],
+            "retrieved_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+            "provider": "OAG Flight Info API",
+            "error": None if rows else "No matching flights were returned for this route and date."
+        }
+    except requests.HTTPError as exc:
+        status = exc.response.status_code if exc.response is not None else "unknown"
+        return {"error": f"OAG returned HTTP {status}. Check the API key, route coverage and free-tier quota.", "flights": []}
+    except (requests.RequestException, ValueError, TypeError) as exc:
+        return {"error": f"Flight search could not be completed ({type(exc).__name__}).", "flights": []}
