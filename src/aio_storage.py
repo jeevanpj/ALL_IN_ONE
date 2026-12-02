@@ -242,3 +242,65 @@ def read_saved_records(dataset_id: str, limit: int = 100) -> list[dict[str, Any]
         item["payload"] = json.loads(item.pop("payload_json"))
         output.append(item)
     return output
+
+def data_quality_report(stale_after_hours: int = 24) -> list[dict[str, Any]]:
+    """Summarize the latest stored snapshot for each dataset.
+
+    Checks are intentionally generic: run status, snapshot age, duplicate keys,
+    empty payloads and missing source URLs. Domain-specific required fields
+    should be added only when a dataset schema is formally defined.
+    """
+    initialize_database()
+    with get_connection() as connection:
+        latest = connection.execute(
+            """
+            SELECT r.run_id, r.dataset_id, r.source_name, r.finished_at_utc,
+                   r.run_status, r.records_received, r.records_saved,
+                   COUNT(d.record_id) AS stored_rows,
+                   SUM(CASE WHEN d.source_url IS NULL OR d.source_url = ''
+                            THEN 1 ELSE 0 END) AS missing_source_urls,
+                   SUM(CASE WHEN d.payload_json IS NULL OR d.payload_json = '{}'
+                            THEN 1 ELSE 0 END) AS empty_payloads,
+                   COUNT(d.record_id) - COUNT(DISTINCT d.record_key) AS duplicate_keys
+            FROM ingestion_runs r
+            LEFT JOIN data_records d ON d.run_id = r.run_id
+            WHERE r.run_id IN (
+                SELECT MAX(run_id) FROM ingestion_runs GROUP BY dataset_id
+            )
+            GROUP BY r.run_id
+            ORDER BY r.dataset_id
+            """
+        ).fetchall()
+
+    now = datetime.now(timezone.utc)
+    report = []
+    for row in latest:
+        item = dict(row)
+        try:
+            collected = datetime.fromisoformat(item["finished_at_utc"])
+            if collected.tzinfo is None:
+                collected = collected.replace(tzinfo=timezone.utc)
+            age_hours = max(0.0, (now - collected.astimezone(timezone.utc)).total_seconds() / 3600)
+        except (TypeError, ValueError):
+            age_hours = None
+
+        issues = []
+        if item["run_status"] == "FAILED":
+            issues.append("Latest collection failed")
+        elif item["run_status"] == "EMPTY":
+            issues.append("Latest collection returned no records")
+        if item["duplicate_keys"]:
+            issues.append(f"{item['duplicate_keys']} duplicate record keys")
+        if item["empty_payloads"]:
+            issues.append(f"{item['empty_payloads']} empty payloads")
+        if item["missing_source_urls"]:
+            issues.append(f"{item['missing_source_urls']} records missing source URL")
+        if age_hours is not None and age_hours > max(1, stale_after_hours):
+            issues.append(f"Snapshot older than {max(1, stale_after_hours)} hours")
+
+        item["age_hours"] = round(age_hours, 2) if age_hours is not None else None
+        item["quality_status"] = "CHECK" if issues else "OK"
+        item["quality_notes"] = "; ".join(issues) if issues else "No generic checks failed"
+        report.append(item)
+    return report
+
