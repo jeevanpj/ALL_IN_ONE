@@ -252,3 +252,38 @@ def source_registry():
         ["Authorized webcam publishers","Public media","Public embeddable streams","Not connected","Planned"],
         ["AIO Local SQLite","Data Platform","Append-only local snapshots and ingestion history","On demand","Connected"],
     ]
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def get_airports():
+    """Fetch the public-domain OurAirports reference dataset.
+
+    This is infrastructure reference data, not a live flight or operational-status feed.
+    """
+    columns = [
+        "ident", "type", "name", "latitude_deg", "longitude_deg",
+        "iso_country", "municipality", "scheduled_service", "iata_code", "icao_code",
+    ]
+    try:
+        url = "https://davidmegginson.github.io/ourairports-data/airports.csv"
+        response = requests.get(url, headers=HEADERS, timeout=45)
+        response.raise_for_status()
+        from io import BytesIO
+        frame = pd.read_csv(BytesIO(response.content), usecols=lambda col: col in columns, low_memory=False)
+        for column in columns:
+            if column not in frame.columns:
+                frame[column] = None
+        frame = frame[columns].copy()
+        frame["latitude_deg"] = pd.to_numeric(frame["latitude_deg"], errors="coerce")
+        frame["longitude_deg"] = pd.to_numeric(frame["longitude_deg"], errors="coerce")
+        frame = frame[
+            frame["type"].isin(["large_airport", "medium_airport"])
+            & (frame["scheduled_service"].astype(str).str.lower() == "yes")
+            & frame["latitude_deg"].between(-90, 90)
+            & frame["longitude_deg"].between(-180, 180)
+        ].dropna(subset=["latitude_deg", "longitude_deg"])
+        frame.attrs["retrieved_at"] = utc_now()
+        frame.attrs["source_url"] = url
+        return frame.reset_index(drop=True)
+    except (requests.RequestException, ValueError, TypeError, pd.errors.ParserError):
+        return pd.DataFrame(columns=columns)
+
