@@ -53,7 +53,7 @@ with st.sidebar:
     st.markdown('<div class="aio-brand">ALL IN <span>ONE</span></div>',unsafe_allow_html=True)
     st.caption("THE ENTIRE WORLD. ONE PLATFORM.")
     st.markdown("---")
-    page=st.radio("WORKSPACE",["Command Center","Global Map","Weather & Air","Earthquakes","World News","World Economy","Sources & Status","About AIO"])
+    page=st.radio("WORKSPACE",["World News","Command Center","Global Map","Weather & Air","Earthquakes","World Economy","Sources & Status","About AIO"])
     st.markdown("---")
     st.caption("DATA PRINCIPLES")
     st.caption("• Public and permitted sources")
@@ -71,7 +71,7 @@ if page=="Command Center":
     a,b,c,d=st.columns(4)
     with a: card("EARTHQUAKES / 24H",f"{len(eq):,}","USGS all-day feed")
     with b: card("BENGALURU TEMPERATURE",f"{w['temperature']} °C" if w and w.get("temperature") is not None else "—","Open-Meteo current model conditions")
-    with c: card("NEWS ARTICLES",f"{len(news):,}","GDELT indexed world coverage")
+    with c: card("NEWS ARTICLES",f"{len(news):,}","Google News RSS headlines")
     with d: card("WORLD GDP",f"${econ['value']/1e12:.2f}T" if econ and econ.get("value") else "—",f"World Bank · {econ['year']} current US$" if econ else "Latest available annual indicator")
     left,right=st.columns([1.2,.8],gap="large")
     with left:
@@ -82,7 +82,7 @@ if page=="Command Center":
             st.caption(f"Source: USGS · Retrieved: {eq.attrs.get('retrieved_at','timestamp unavailable')}")
         else: st.info("USGS feed currently unavailable.")
     with right:
-        st.markdown('<div class="section">World headlines</div><div class="note">GDELT article index, linking to original publishers.</div>',unsafe_allow_html=True)
+        st.markdown('<div class="section">World headlines</div><div class="note">Google News RSS headlines, linking to original publishers.</div>',unsafe_allow_html=True)
         if news:
             for item in news[:7]:
                 st.markdown(f"**[{item.get('title') or 'Untitled article'}]({item.get('url')})**")
@@ -155,7 +155,7 @@ elif page=="Earthquakes":
     else: st.error("USGS earthquake feed unavailable.")
 
 elif page=="World News":
-    header("INFORMATION / NEWS INDEX","World news search.","Search headlines via Google News RSS. AIO links to publisher coverage and does not reproduce full copyrighted articles.")
+    header("INFORMATION / NEWS INDEX","World news search.","Search headlines via Google News RSS. Publisher thumbnails appear beside stories when supplied by the feed.")
     with st.form("news_search"):
         query=st.text_input("Search terms",value=st.session_state.get("news_query","world"))
         period=st.selectbox("Time window",["24h","48h","72h","7d"])
@@ -166,9 +166,19 @@ elif page=="World News":
     if items:
         for item in items:
             url=item.get("url")
-            st.markdown(f"### [{item.get('title') or 'Untitled article'}]({url})" if url else f"### {item.get('title')}")
-            st.write(f"{item.get('domain','Publisher')} · {item.get('seendate','Date unavailable')} · {item.get('language','')}")
-            st.caption(str(item.get("publisher", item.get("domain", "Publisher"))) + " · Google News RSS index · open the publisher link for original reporting.")
+            image_url=item.get("image_url")
+            if image_url:
+                image_col, content_col=st.columns([1,3],gap="medium")
+                with image_col:
+                    st.image(image_url,use_container_width=True)
+                with content_col:
+                    st.markdown(f"### [{item.get('title') or 'Untitled article'}]({url})" if url else f"### {item.get('title')}")
+                    st.write(f"{item.get('publisher',item.get('domain','Publisher'))} · {item.get('seendate','Date unavailable')}")
+                    st.caption("Google News RSS · Publisher image supplied by the feed.")
+            else:
+                st.markdown(f"### [{item.get('title') or 'Untitled article'}]({url})" if url else f"### {item.get('title')}")
+                st.write(f"{item.get('publisher',item.get('domain','Publisher'))} · {item.get('seendate','Date unavailable')}")
+                st.caption("Google News RSS · No preview image supplied for this story.")
             st.markdown("---")
         st.download_button("Download news headlines CSV",pd.DataFrame(items).to_csv(index=False).encode(),"aio_news_index.csv","text/csv")
     else:
