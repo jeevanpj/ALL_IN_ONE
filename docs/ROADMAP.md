@@ -23,7 +23,9 @@
 - [ ] MapLibre vector map with viewport-aware loading
 - [x] Global major/medium airport reference layer from OurAirports (not live operational status)
 - [ ] Roads, rail, weather and disaster layers
-- [ ] Aviation and maritime connectors after provider terms/access review
+- [ ] Aviation flight-position, schedules and airport-operations connectors after provider terms/access review
+- [ ] Maritime vessel-position and port-event connectors after provider terms/access review
+- [ ] Road traffic and rail status/connectors after provider terms/access review
 - [ ] Authorized public webcam embeds only
 
 ## Release 0.4 — Intelligence
