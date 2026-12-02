@@ -105,12 +105,23 @@ def get_news(query="world", limit=20, timespan="24h"):
         rows = []
         for item in root.findall("./channel/item")[:min(max(int(limit), 1), 50)]:
             source = item.find("source")
+            image_url = None
+            # RSS publishers sometimes attach a thumbnail or media enclosure.
+            # Only use image URLs explicitly supplied by the feed.
+            for media_node in item.iter():
+                if media_node.tag.split("}")[-1].lower() in {"thumbnail", "content", "enclosure"}:
+                    candidate = media_node.attrib.get("url")
+                    media_type = media_node.attrib.get("type", "")
+                    if candidate and (media_type.startswith("image/") or "thumbnail" in media_node.tag.lower() or media_node.tag.split("}")[-1].lower() == "content"):
+                        image_url = candidate
+                        break
             rows.append({
                 "title": item.findtext("title"),
                 "url": item.findtext("link"),
                 "domain": source.get("url", "") if source is not None else "",
                 "publisher": source.text if source is not None else "Google News",
                 "seendate": item.findtext("pubDate"),
+                "image_url": image_url,
                 "language": "en",
                 "sourcecountry": "IN edition",
                 "provider": "Google News RSS",
