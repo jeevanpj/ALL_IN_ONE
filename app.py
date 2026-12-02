@@ -62,7 +62,7 @@ with st.sidebar:
     st.caption("• Forecast ≠ observation")
     st.caption("• No fabricated live status")
     st.markdown("---")
-    st.markdown('<span class="chip">PUBLIC DATA MVP · 0.1</span>',unsafe_allow_html=True)
+    st.markdown('<span class="chip">PUBLIC DATA PLATFORM · 0.2</span>',unsafe_allow_html=True)
 
 if page=="Command Center":
     header("GLOBAL INTELLIGENCE / OVERVIEW","The world, in one view.","A unified workspace for public information, environmental signals, world events and economic indicators — with source transparency built in.")
@@ -345,14 +345,14 @@ elif page=="About AIO":
     header("PRODUCT / PROJECT BRIEF","ALL IN ONE.","The Entire World. One Platform.")
     st.markdown("### Product vision")
     st.write("A unified global information and intelligence platform that brings public information domains into one searchable, map-aware workspace.")
-    st.markdown("### Working in release 0.1")
+    st.markdown("### Working in release 0.2")
     st.write("- Unified command center and global event map")
     st.write("- Multi-city weather forecasts and air-quality model values")
     st.write("- USGS recent earthquake catalogue")
     st.write("- Google News RSS headline search with publisher links and available thumbnails")
     st.write("- World Bank annual development indicators")
     st.write("- Sports scores and match listings for cricket, football, basketball and tennis via SportScore")
-    st.write("- Source registry and CSV downloads")
+    st.write("- Local SQLite storage, collection history and saved dataset exports")\n    st.write("- Source registry and CSV downloads")
     st.markdown("### Planned expansion")
     st.write("Transport, aviation, maritime, ports, rail, public webcams where authorized, disaster alerts, richer vector mapping, sports competition standings and detailed match analytics, AI search, retrieval-augmented generation, knowledge graphs and predictive analytics.")
     st.markdown("### Technology")
@@ -362,4 +362,4 @@ elif page=="About AIO":
     st.markdown("[Open the ALL IN ONE GitHub repository](https://github.com/jeevanpj/ALL_IN_ONE)")
 
 st.markdown("---")
-st.caption("ALL IN ONE · The Entire World. One Platform. | Release 0.1 public-data MVP | Availability depends on upstream providers.")
+st.caption("ALL IN ONE · The Entire World. One Platform. | Release 0.2 local-first data platform | Availability depends on upstream providers.")
