@@ -10,11 +10,12 @@ ALL IN ONE (AIO) is a unified global public-data intelligence workspace. Release
 
 | Module | What it does | Provider | Data type |
 |---|---|---|---|
-| Command Center | Signal overview, earthquakes, Bengaluru weather, headlines, world GDP | USGS, Open-Meteo, Google News RSS, SportScore, World Bank | Mixed |
+| Command Center | Signal overview, earthquakes, Bengaluru weather, headlines, world GDP | USGS, Open-Meteo, Google News RSS, World Bank | Mixed |
 | Global Map | Recent earthquake locations and configured city reference points | USGS, configured coordinates | Recent events/reference points |
 | Weather & Air | Current model conditions, seven-day forecast and air-quality values | Open-Meteo | Model output/forecast |
 | Earthquakes | Time window, magnitude filter, event table and CSV export | USGS ComCat | Recent catalogue events |
-| World News | Keyword search with publisher links and available thumbnails | Google News RSS | Headline metadata |\n| Sports | Match scores and listed fixtures for cricket, football, basketball and tennis | SportScore | Provider match feed |
+| World News | Keyword search with publisher links and available thumbnails | Google News RSS | Headline metadata |
+| Sports | Match scores and listed fixtures for cricket, football, basketball and tennis | SportScore | Provider match feed |
 | World Economy | Annual GDP, population, inflation, unemployment and emissions indicators | World Bank | Historical annual statistics |
 | Sources & Status | Provider registry and freshness/usage notes | Project registry | Configuration metadata |
 
@@ -68,7 +69,7 @@ GitHub repository hosting does not automatically create a live dashboard URL; a 
 
 - **Open-Meteo:** weather and air-quality model APIs. Review [terms](https://open-meteo.com/en/terms) and [documentation](https://open-meteo.com/en/docs). The free API is for permitted non-commercial use under published terms; evaluate commercial access before commercial deployment.
 - **USGS:** official [GeoJSON summary feeds](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php). Event time is distinct from AIO retrieval time.
-- **GDELT:** [DOC API](https://www.gdeltproject.org/) article metadata. AIO links to publisher pages and does not reproduce full articles.
+- **Google News RSS:** headline search and publisher links. Google News RSS is intended for personal, non-commercial use; review applicable terms before commercial use. AIO does not reproduce full articles.
 - **SportScore:** [Sports API](https://sportscore.com/developers/) for cricket, football, basketball and tennis match listings and scores. The provider requires visible dofollow attribution, states approximately 10,000 requests per 24 hours per IP and 60-second edge caching; match coverage varies by competition.
 - **World Bank:** [Indicators API](https://datahelpdesk.worldbank.org/knowledgebase/topics/125589-developer-information). Values are annual and may be published with a reporting delay.
 - **Basemap:** CARTO-hosted style. Review the provider's current tile/style usage terms before scaling; do not assume unlimited free map tile access.
