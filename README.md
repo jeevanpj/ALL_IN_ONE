@@ -97,10 +97,14 @@ ALL_IN_ONE/
 
 ## Tests
 
+Install development dependencies and run the adapter contract tests:
+
 ```powershell
-pip install pytest
+pip install -r requirements-dev.txt
 pytest -q
 ```
+
+GitHub Actions runs these tests on pushes to `main` and pull requests.
 
 ## Integrity and security
 
