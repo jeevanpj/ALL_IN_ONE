@@ -171,7 +171,7 @@ elif page=="Transport":
                     "TextLayer",data=current,
                     get_position="[longitude, latitude]",get_text="plane_symbol",
                     get_size=18,get_angle="heading_deg",get_color=[102,230,178,255],
-                    get_alignment_baseline="'center'",get_pixel_offset=[0,0],
+                    get_alignment_baseline="center",get_pixel_offset=[0,0],
                     size_min_pixels=12,size_max_pixels=22,pickable=True
                 ))
                 view=pdk.ViewState(
