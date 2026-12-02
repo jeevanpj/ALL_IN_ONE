@@ -305,6 +305,15 @@ elif page=="Data Storage":
             saved=sum(item.get("records_saved",0) for item in results)
             failed=sum(item.get("run_status")=="FAILED" for item in results)
             st.caption(f"Records saved in this attempt: {saved:,} · Failed runs: {failed}")
+        st.markdown("#### Data quality and freshness")
+        quality_rows=aio_storage.data_quality_report(stale_after_hours=24)
+        if quality_rows:
+            quality_df=pd.DataFrame(quality_rows)
+            quality_columns=["dataset_id","source_name","run_status","records_saved","age_hours","duplicate_keys","empty_payloads","missing_source_urls","quality_status","quality_notes"]
+            st.dataframe(quality_df[quality_columns],use_container_width=True,hide_index=True)
+            st.caption("Generic checks only: latest collection result, snapshot age (24-hour review threshold), duplicate keys within the latest run, empty payloads and missing source links. A dataset-specific schema is needed to validate domain-required fields.")
+        else:
+            st.info("No collection runs are available for quality checks yet.")
         st.markdown("#### Stored datasets")
         datasets=aio_storage.saved_dataset_names()
         if datasets:
