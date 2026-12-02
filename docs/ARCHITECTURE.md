@@ -27,3 +27,7 @@ Keep provider event time, publication/index-seen time, AIO retrieval time, sourc
 ## Future adapter acceptance checklist
 Record official docs, licence and attribution, geography, authentication, quotas, update cadence, response schema, quality checks, cache policy, outage behaviour and automated tests before adding a connector.
 \n## Local storage model\nThe SQLite database contains `ingestion_runs` and `data_records`. Each collection attempt records the provider, dataset, start/finish time, status and record counts. Records retain a stable dataset key, event/source time when supplied, collection timestamp, source URL, data-kind label and original normalized payload. Snapshots are append-only so successive collections remain available for comparison.\n
+
+## Global airport reference layer
+The Global Map can fetch the OurAirports public-domain CSV once per 24-hour Streamlit cache window. AIO filters to large and medium airports marked for scheduled service and validates coordinate ranges before mapping. These are infrastructure reference points only: the dataset does not establish current airport operating status, schedules, delays or live aircraft presence. The source disclaims accuracy and fitness guarantees; retain the retrieval timestamp and source URL.
+
