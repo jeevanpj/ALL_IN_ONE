@@ -3,6 +3,7 @@ import pandas as pd
 import pydeck as pdk
 from datetime import datetime, timezone
 from src.aio_services import CITY_CATALOG, get_weather, get_earthquakes, get_news, get_world_bank_indicator, get_air_quality, source_registry, SPORTS, get_sports_matches, get_airports
+from src.aio_aviation import REGIONS, get_live_aircraft, get_live_aircraft_track
 from src import aio_storage
 
 st.set_page_config(page_title="ALL IN ONE | Global Intelligence", page_icon="🌐", layout="wide")
@@ -93,46 +94,110 @@ if page=="Command Center":
     st.caption("The dashboard only displays values returned by its providers. Data can be delayed, revised or temporarily unavailable.")
 
 elif page=="Transport":
-    header("GLOBAL MOBILITY / TRANSPORT INTELLIGENCE","Move around the world.","Explore transport networks through four connected domains: air, road, water and rail. Each dataset will show its provider, coverage and update time.")
+    header("GLOBAL MOBILITY / TRANSPORT INTELLIGENCE","Air traffic, as it moves.","Choose an airport for basic reference information, or select a live aircraft and follow its reported position.")
     transport_mode=st.radio("TRANSPORT MODE",["By Air","By Road","By Water","By Train"],horizontal=True,key="aio_transport_mode")
     st.markdown("---")
     if transport_mode=="By Air":
-        st.markdown("### Aviation intelligence")
-        st.write("Airports are infrastructure reference data. Flight positions, schedules and operational events are separate feeds and will only appear when a suitable provider is connected.")
-        air_tab=st.radio("AIR DATA",["Airports","Flight data"],horizontal=True,key="aio_air_tab")
+        st.markdown("### Aviation")
+        air_tab=st.radio("AIR DATA",["Airports","Live flight tracker","Arrivals & departures"],horizontal=True,key="aio_air_tab")
         if air_tab=="Airports":
             airports=get_airports()
             if not airports.empty:
                 airport_region=st.selectbox("Airport region",["Worldwide","India only"],key="aio_transport_airport_region")
                 if airport_region=="India only":
                     airports=airports[airports["iso_country"].astype(str).str.upper()=="IN"].copy()
-                st.metric("Airports in selected view",f"{len(airports):,}")
-                if not airports.empty:
-                    airport_view=airports.rename(columns={"latitude_deg":"latitude","longitude_deg":"longitude"})
-                    map_points(airport_view,"latitude","longitude","{name}\\n{municipality}, {iso_country}\\nIATA: {iata_code} · ICAO: {icao_code}",[92,174,255,175],9000)
-                    st.dataframe(airports[["name","municipality","iso_country","iata_code","icao_code","type"]].head(200),use_container_width=True,hide_index=True)
-                    st.caption("OurAirports public-domain reference data. The table shows up to 200 rows; the map uses all filtered records.")
-                else:
-                    st.info("No airports matched the selected region.")
-                st.caption(f"Source: OurAirports · Retrieved: {airports.attrs.get('retrieved_at','timestamp unavailable')} · Reference data only; not live operational status.")
+                airport_view=airports.rename(columns={"latitude_deg":"latitude","longitude_deg":"longitude"})
+                airport_view["airport_label"]=airport_view.apply(
+                    lambda r: f"{r.get('name','Airport')} · {r.get('iata_code') or '—'} / {r.get('icao_code') or '—'}", axis=1
+                )
+                map_points(airport_view,"latitude","longitude","{name}\nIATA: {iata_code} · ICAO: {icao_code}",[92,174,255,175],9000)
+                st.dataframe(
+                    airports[["name","iata_code","icao_code","iso_country"]].rename(
+                        columns={"name":"Airport","iata_code":"IATA","icao_code":"ICAO","iso_country":"Country"}
+                    ).head(200),
+                    use_container_width=True,hide_index=True
+                )
+                st.caption(f"Airport reference data · OurAirports · Retrieved {airports.attrs.get('retrieved_at','timestamp unavailable')}. This is not an operational-status feed.")
             else:
                 st.warning("Airport reference data is currently unavailable.")
+        elif air_tab=="Live flight tracker":
+            st.markdown("#### Live aircraft positions")
+            st.caption("Aircraft transmitting ADS-B/Mode S data to OpenSky in the selected region. Coverage varies; aircraft outside receiver coverage or without a usable position will not appear.")
+            region=st.selectbox("Airspace region",list(REGIONS),index=0,key="aio_flight_region")
+            refresh=st.button("Refresh aircraft positions",key="aio_flight_refresh")
+            aircraft=get_live_aircraft(region)
+            if aircraft.empty:
+                st.warning(aircraft.attrs.get("error","No aircraft positions returned for this region."))
+            else:
+                st.caption(f"OpenSky · Retrieved {aircraft.attrs.get('retrieved_at')} · {len(aircraft):,} aircraft with usable positions · Refresh is rate-limited and cached for 60 seconds.")
+                flight_options={
+                    f"{row.callsign} · {row.icao24}": row.icao24
+                    for row in aircraft.itertuples(index=False)
+                }
+                selected_label=st.selectbox("Select a flight / aircraft",list(flight_options),key="aio_selected_flight")
+                selected_icao=flight_options[selected_label]
+                selected=aircraft[aircraft["icao24"]==selected_icao].iloc[0]
+                m1,m2,m3,m4=st.columns(4)
+                with m1: st.metric("Callsign",str(selected["callsign"]))
+                with m2: st.metric("Altitude",f"{selected['baro_altitude_m']:.0f} m" if pd.notna(selected["baro_altitude_m"]) else "—")
+                with m3: st.metric("Speed",f"{selected['velocity_ms']*3.6:.0f} km/h" if pd.notna(selected["velocity_ms"]) else "—")
+                with m4: st.metric("Heading",f"{selected['heading_deg']:.0f}°" if pd.notna(selected["heading_deg"]) else "—")
+                st.write(f"**Origin country:** {selected['origin_country']}  ·  **Last contact:** {selected['last_contact_utc'] or 'Unavailable'}  ·  **On ground:** {'Yes' if selected['on_ground'] else 'No'}")
+                st.write(f"**Current reported position:** {selected['latitude']:.5f}, {selected['longitude']:.5f}")
+                show_track=st.button("Show this aircraft's flight path",key="aio_show_flight_track")
+                if show_track:
+                    st.session_state["aio_track_icao24"]=selected_icao
+                track=[]
+                if st.session_state.get("aio_track_icao24")==selected_icao:
+                    with st.spinner("Loading aircraft track..."):
+                        track=get_live_aircraft_track(selected_icao)
+                layers=[]
+                if track:
+                    path_df=pd.DataFrame(track)
+                    path_df=path_df.dropna(subset=["longitude","latitude"])
+                    if not path_df.empty:
+                        layers.append(pdk.Layer(
+                            "PathLayer",data=[{"path":path_df[["longitude","latitude"]].values.tolist()}],
+                            get_path="path",get_color=[255,174,92,220],get_width=5,width_min_pixels=3,pickable=True
+                        ))
+                marker=pd.DataFrame([{"longitude":selected["longitude"],"latitude":selected["latitude"],"label":selected["callsign"]}])
+                layers.append(pdk.Layer(
+                    "ScatterplotLayer",data=marker,get_position="[longitude, latitude]",
+                    get_fill_color=[102,230,178,240],get_radius=9000,radius_min_pixels=7,radius_max_pixels=18,
+                    pickable=True
+                ))
+                view=pdk.ViewState(latitude=float(selected["latitude"]),longitude=float(selected["longitude"]),zoom=5,pitch=0)
+                st.pydeck_chart(pdk.Deck(
+                    layers=layers,initial_view_state=view,
+                    map_style="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+                    tooltip={"text":"{label}"}
+                ),use_container_width=True)
+                if track:
+                    st.caption(f"Track points: {len(track)} · OpenSky experimental track endpoint · Last point may lag the current position.")
+                elif st.session_state.get("aio_track_icao24")==selected_icao:
+                    st.info("No track path was returned for this aircraft. Its current position is still shown above.")
+                st.markdown("#### Aircraft currently visible in this region")
+                visible=aircraft[["callsign","icao24","origin_country","baro_altitude_m","velocity_ms","heading_deg","last_contact_utc","on_ground"]].copy()
+                visible["velocity_ms"]=pd.to_numeric(visible["velocity_ms"],errors="coerce")*3.6
+                visible=visible.rename(columns={
+                    "callsign":"Callsign","icao24":"Aircraft ID","origin_country":"Origin country",
+                    "baro_altitude_m":"Altitude (m)","velocity_ms":"Speed (km/h)",
+                    "heading_deg":"Heading (°)","last_contact_utc":"Last contact (UTC)","on_ground":"On ground"
+                })
+                st.dataframe(visible.head(150),use_container_width=True,hide_index=True)
         else:
-            st.markdown("#### Flight tracking and operations")
-            st.info("Live aircraft positions, flight numbers, origins, destinations, departures and arrivals are not connected yet. This area will be populated only after a flight-data provider is integrated and its access limits are checked.")
-            st.caption("Planned provider evaluation: OpenSky Network and other permitted aviation data sources. Coverage, authentication and refresh frequency will be shown before presenting any feed as live.")
+            st.markdown("#### Airport arrivals and departures")
+            st.info("A genuinely live arrivals/departures board is not connected yet. OpenSky's airport arrival/departure endpoints provide delayed historical flight records, not live gate, schedule, delay or landed status. AIO will not present those as live.")
+            st.caption("This requires a separate commercial-flight-status provider with airport schedules and operational updates. We can connect one if a suitable free tier or permitted public feed is available.")
     elif transport_mode=="By Road":
         st.markdown("### Road intelligence")
-        st.info("Road network, highway, traffic-flow and incident layers are planned. No live traffic feed is connected yet.")
-        st.caption("Road geometry and live traffic are different datasets; traffic status will only be shown when a reliable provider is available.")
+        st.info("Road networks, highways, live traffic flow and incident feeds are not connected yet.")
     elif transport_mode=="By Water":
         st.markdown("### Maritime intelligence")
-        st.info("Ports, vessel positions, shipping routes and maritime events are planned. No live AIS vessel feed is connected yet.")
-        st.caption("Public port locations can be added as reference data; vessel positions require a permitted AIS provider.")
+        st.info("Ports and vessel tracking are not connected yet. Live vessel positions require a permitted AIS data source.")
     else:
         st.markdown("### Rail intelligence")
-        st.info("Rail networks, stations, train routes, schedules and running status are planned. No live train-status feed is connected yet.")
-        st.caption("Rail infrastructure reference data will be kept separate from real-time train movement and delay information.")
+        st.info("Rail networks, stations and live train running status are not connected yet.")
 
 elif page=="Global Map":
     header("GEOSPATIAL / EXPLORER","Global event map.","Explore recent USGS earthquake events and configured city reference points. This is an event explorer, not a turn-by-turn navigation service.")
