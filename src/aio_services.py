@@ -251,6 +251,7 @@ def source_registry():
         ["Maritime/AIS providers","Shipping","Vessel positions and port events","Not connected","Planned"],
         ["Authorized webcam publishers","Public media","Public embeddable streams","Not connected","Planned"],
         ["AIO Local SQLite","Data Platform","Append-only local snapshots and ingestion history","On demand","Connected"],
+        ["OurAirports","Transport","Major and medium airports with scheduled-service reference data","Daily cache","Connected reference data"],
     ]
 
 @st.cache_data(ttl=86400, show_spinner=False)
