@@ -251,6 +251,81 @@ elif page=="World Economy":
         st.caption("World Bank Indicators API · annual series · Latest reporting year varies by indicator.")
     else: st.info("No indicator values returned for this selection.")
 
+elif page=="Data Storage":
+    header("DATA PLATFORM / PERSISTENCE","Your data, retained.","Collect snapshots from connected public providers and store them in a local SQLite database with source attribution, collection timestamps and an ingestion history.")
+    try:
+        aio_storage.initialize_database()
+        summary=aio_storage.storage_summary()
+        db_path=aio_storage.database_path()
+        m1,m2,m3=st.columns(3)
+        with m1: st.metric("Stored records",f"{summary['records']:,}")
+        with m2: st.metric("Collection runs",f"{summary['runs']:,}")
+        with m3: st.metric("Datasets stored",f"{summary['datasets']:,}")
+        st.caption(f"Storage engine: SQLite · Database file: {db_path}")
+        st.info("The database is stored on the machine running AIO. Local runs retain data between sessions. Streamlit Cloud's local filesystem may be temporary; external PostgreSQL storage is a later scaling step.")
+        st.markdown("#### Collect and save connected data")
+        st.write("This action requests the current available data from each connected source and saves each dataset as a separate collection run. It can take a little time.")
+        if st.button("Collect and save connected datasets",type="primary",use_container_width=True):
+            results=[]
+            def save_frame(dataset_id,source_name,value,source_url,data_kind):
+                if isinstance(value,pd.DataFrame):
+                    records=value.astype(object).where(pd.notna(value),None).to_dict("records")
+                elif isinstance(value,dict):
+                    records=[value]
+                elif isinstance(value,list):
+                    records=value
+                else:
+                    records=[]
+                results.append(aio_storage.save_dataset(dataset_id,source_name,records,source_url,data_kind))
+            with st.spinner("Collecting public data and writing database snapshots..."):
+                for city in CITY_CATALOG:
+                    weather=get_weather(city)
+                    if weather:
+                        save_frame(f"weather_{city.lower().replace(' ','_')}","Open-Meteo Forecast",weather,"https://open-meteo.com/","MODEL_CURRENT_AND_FORECAST")
+                    air=get_air_quality(city)
+                    if air:
+                        air_record={"city":city,**air}
+                        save_frame(f"air_quality_{city.lower().replace(' ','_')}","Open-Meteo Air Quality",air_record,"https://open-meteo.com/","MODEL_OUTPUT")
+                earthquakes=get_earthquakes("day")
+                save_frame("earthquakes_day","USGS ComCat",earthquakes,"https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php","OBSERVED_EVENT_CATALOGUE")
+                headlines=get_news("world",30,"24h")
+                save_frame("world_news","Google News RSS",headlines,"https://news.google.com/","HEADLINE_METADATA")
+                for sport_name,sport_key in SPORTS.items():
+                    matches=get_sports_matches(sport_key,30)
+                    save_frame(f"sports_{sport_key}","SportScore",matches,"https://sportscore.com/","MATCH_SCORE_AND_FIXTURE")
+                economy=get_world_bank_indicator("WLD","NY.GDP.MKTP.CD",full=True)
+                save_frame("world_gdp_annual","World Bank",economy,"https://data.worldbank.org/indicator/NY.GDP.MKTP.CD","ANNUAL_HISTORICAL_INDICATOR")
+            st.session_state["aio_last_storage_results"]=results
+            st.success("Collection attempt finished. Review each provider's result below.")
+        results=st.session_state.get("aio_last_storage_results",[])
+        if results:
+            st.markdown("#### Latest collection attempt")
+            st.dataframe(pd.DataFrame(results),use_container_width=True,hide_index=True)
+            saved=sum(item.get("records_saved",0) for item in results)
+            failed=sum(item.get("run_status")=="FAILED" for item in results)
+            st.caption(f"Records saved in this attempt: {saved:,} · Failed runs: {failed}")
+        st.markdown("#### Stored datasets")
+        datasets=aio_storage.saved_dataset_names()
+        if datasets:
+            selected_dataset=st.selectbox("Choose a saved dataset",datasets)
+            saved_rows=aio_storage.read_saved_records(selected_dataset,100)
+            if saved_rows:
+                payload_df=pd.json_normalize([row["payload"] for row in saved_rows])
+                st.caption(f"Showing up to 100 most recently stored records for {selected_dataset}.")
+                st.dataframe(payload_df,use_container_width=True,hide_index=True)
+                st.download_button("Download saved dataset CSV",payload_df.to_csv(index=False).encode("utf-8"),f"{selected_dataset}.csv","text/csv")
+        else:
+            st.info("No datasets have been saved yet. Use the collection button to create the first snapshots.")
+        st.markdown("#### Ingestion history")
+        runs=aio_storage.recent_runs(50)
+        if runs:
+            st.dataframe(pd.DataFrame(runs),use_container_width=True,hide_index=True)
+        else:
+            st.caption("No ingestion runs recorded yet.")
+    except Exception as exc:
+        st.error(f"Storage initialization or query failed: {type(exc).__name__}: {exc}")
+        st.caption("Check the project folder permissions and the configured AIO_DATABASE_PATH.")
+
 elif page=="Sources & Status":
     header("PROVENANCE / OBSERVABILITY","Know where every signal comes from.","Provider registry and cache behaviour. This table describes integration configuration; it is not a claim of guaranteed provider uptime.")
     df=pd.DataFrame(source_registry(),columns=["Provider","Domain","Data type","Cache / refresh","Integration status"])
