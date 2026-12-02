@@ -8,7 +8,7 @@ AIO is one application with a shared navigation shell, source registry and prove
 - `src/aio_services.py`: API requests, parsing, normalization and cache policies.
 - `src/aio_live_data_collector.py`: local on-demand JSON/CSV archive for weather and earthquake data.
 - `config/source_registry.csv`: provider and integration metadata.
-- `sql/aio_database_schema.sql`: PostgreSQL starter schema; the dashboard currently runs without PostgreSQL.
+- `sql/aio_database_schema.sql`: PostgreSQL starter schema; dashboard currently runs without PostgreSQL.
 
 ## Connected public sources
 - Open-Meteo Forecast and Air Quality APIs: model products, not ground-station observations.
@@ -18,7 +18,7 @@ AIO is one application with a shared navigation shell, source registry and prove
 - CARTO GL style: configured basemap; review usage terms before scaling.
 
 ## Execution model
-The dashboard makes on-demand requests and applies Streamlit cache TTLs. The local collector runs only when manually started or scheduled by the user. Release 0.1 does not include a persistent scheduler or continuously running warehouse.
+Dashboard requests are on-demand with Streamlit cache TTLs. The local collector runs only when manually started or scheduled by the user. Release 0.1 does not include a persistent scheduler or continuously running warehouse.
 
 ## Provenance
 Keep provider event time, publication/index-seen time, AIO retrieval time, source URL and data-type semantics distinct. Cache TTL is not a guarantee of upstream freshness.
