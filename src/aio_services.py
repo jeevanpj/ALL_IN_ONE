@@ -83,47 +83,55 @@ def get_earthquakes(period="day"):
     except (requests.RequestException, ValueError, TypeError, KeyError):
         return pd.DataFrame(columns=columns)
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=600, show_spinner=False)
 def get_news(query="world", limit=20, timespan="24h"):
-    """Return GDELT article metadata and retain a readable diagnostic on failure."""
-    if timespan not in {"24h", "48h", "72h", "7d"}:
+    """Fetch headline metadata from Google News RSS; never fabricate missing results."""
+    import xml.etree.ElementTree as ET
+
+    windows = {"24h": "1d", "48h": "2d", "72h": "3d", "7d": "7d"}
+    if timespan not in windows:
         timespan = "24h"
     params = {
-        "query": query or "world", "mode": "artlist", "format": "json",
-        "sort": "DateDesc", "maxrecords": min(max(int(limit), 1), 50),
-        "timespan": timespan,
+        "q": f"{(query or 'world').strip()} when:{windows[timespan]}",
+        "hl": "en-IN", "gl": "IN", "ceid": "IN:en"
     }
     try:
-        data = _json("https://api.gdeltproject.org/api/v2/doc/doc",
-                     params, timeout=NEWS_TIMEOUT)
-        articles = data.get("articles", []) if isinstance(data, dict) else []
-        if not articles:
-            st.session_state["aio_news_diagnostic"] = (
-                "GDELT responded successfully but returned zero articles for "
-                f"'{params['query']}' in the selected {timespan} window."
-            )
-            return []
-        st.session_state["aio_news_diagnostic"] = ""
-        return [{
-            "title": a.get("title"), "url": a.get("url"), "domain": a.get("domain"),
-            "seendate": a.get("seendate"), "language": a.get("language"),
-            "sourcecountry": a.get("sourcecountry"), "retrieved_at": utc_now()
-        } for a in articles]
+        response = requests.get(
+            "https://news.google.com/rss/search", params=params,
+            headers=HEADERS, timeout=NEWS_TIMEOUT
+        )
+        response.raise_for_status()
+        root = ET.fromstring(response.content)
+        rows = []
+        for item in root.findall("./channel/item")[:min(max(int(limit), 1), 50)]:
+            source = item.find("source")
+            rows.append({
+                "title": item.findtext("title"),
+                "url": item.findtext("link"),
+                "domain": source.get("url", "") if source is not None else "",
+                "publisher": source.text if source is not None else "Google News",
+                "seendate": item.findtext("pubDate"),
+                "language": "en",
+                "sourcecountry": "IN edition",
+                "provider": "Google News RSS",
+                "retrieved_at": utc_now(),
+            })
+        st.session_state["aio_news_diagnostic"] = (
+            "" if rows else "Google News RSS returned no headlines for this search and time window."
+        )
+        return rows
     except requests.Timeout:
         st.session_state["aio_news_diagnostic"] = (
-            f"GDELT did not respond within {NEWS_TIMEOUT} seconds. "
-            "This is a provider/network timeout, not an empty news search."
+            f"Google News RSS did not respond within {NEWS_TIMEOUT} seconds. Retry later."
         )
         return []
     except requests.HTTPError as exc:
         status = exc.response.status_code if exc.response is not None else "unknown"
-        st.session_state["aio_news_diagnostic"] = (
-            f"GDELT returned HTTP {status}. Please retry after a short wait."
-        )
+        st.session_state["aio_news_diagnostic"] = f"Google News RSS returned HTTP {status}."
         return []
-    except (requests.RequestException, ValueError, TypeError, KeyError) as exc:
+    except (requests.RequestException, ET.ParseError, ValueError, TypeError) as exc:
         st.session_state["aio_news_diagnostic"] = (
-            f"News request failed: {type(exc).__name__}: {exc}"
+            f"Google News RSS request failed: {type(exc).__name__}: {exc}"
         )
         return []
 
@@ -170,7 +178,8 @@ def source_registry():
         ["Open-Meteo Forecast","Weather","Forecast/current model conditions","15 min","Connected"],
         ["Open-Meteo Air Quality","Environment","Air-quality model output","30 min","Connected"],
         ["USGS ComCat","Geoscience","Recent earthquake GeoJSON events","2 min","Connected"],
-        ["GDELT DOC API","News","Indexed article metadata and source links","15 min","Connected"],
+        ["Google News RSS","News","Searchable headline metadata and publisher links","10 min","Connected"],
+        ["GDELT DOC API","News","Indexed article metadata and source links","Provider-limited","Rate-limited / not used by search"],
         ["World Bank Indicators","Economy","Annual historical indicators","24 hours","Connected"],
         ["CARTO basemap","Maps","Basemap style","Provider-managed","Configured"],
         ["OpenSky Network","Aviation","Live state vectors","Not connected","Planned"],
