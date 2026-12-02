@@ -15,7 +15,7 @@
 - [ ] Sports competition filters, standings and match detail views
 - [ ] PostgreSQL persistence and migrations
 - [ ] Append-only ingestion runs and dataset manifests
-- [ ] Scheduled collectors, retries and rate-limit handling
+- [x] Local Windows scheduled collector with bounded retries and run logging (provider-specific rate-limit backoff remains planned)
 - [x] Generic data-quality and snapshot-freshness checks (schema-specific validation remains planned)
 - [ ] Search across all AIO datasets
 
