@@ -1,13 +1,38 @@
 # Data dictionary
 
-## Weather
-`city`, `latitude`, `longitude`, `temperature` (°C), `feels_like` (°C), `humidity` (%), `wind_speed` (km/h), `precipitation` (mm), provider local `time`, AIO `retrieved_at`, daily forecast values.
+## Weather forecast
+| Field | Meaning |
+|---|---|
+| city | Configured location label |
+| latitude / longitude | Coordinates sent to Open-Meteo |
+| time | Provider current-model timestamp |
+| temperature | 2 m air-temperature model value, °C |
+| feels_like | Apparent temperature model value, °C |
+| humidity | Relative humidity, % |
+| wind_speed | 10 m wind speed, km/h |
+| precipitation | Current precipitation model value, mm |
+| daily | Seven-day forecast records |
+| retrieved_at | Time AIO obtained the response |
 
-## Earthquake
-`event_id`, `time_utc` (source event time), `magnitude`, `place`, `longitude`, `latitude`, `depth_km`, `status`, original USGS `url`, `tsunami`.
+## Earthquake event
+| Field | Meaning |
+|---|---|
+| event_id | USGS event identifier |
+| time_utc | Source-reported event time in UTC |
+| magnitude | Reported event magnitude |
+| place | USGS place description |
+| longitude / latitude | Event coordinates |
+| depth_km | Event depth in kilometres |
+| status | Provider review status |
+| url | Original USGS event page |
+| tsunami | USGS tsunami flag |
+| retrieved_at | AIO retrieval timestamp in response metadata |
 
 ## News index
-`title`, original publisher `url`, `domain`, `seendate`, `language`, `sourcecountry`, AIO `retrieved_at`.
+Article title, source URL, publisher domain, GDELT seen date, language and source country where supplied. A seen date is not guaranteed to be the original publication timestamp.
 
-## Economy
-Annual `year`, `value`, `country`, `indicator` and AIO `retrieved_at`. Annual indicator values are not intraday market prices.
+## World Bank indicators
+Country/economy, indicator label, year, value and retrieval timestamp. Annual historical series, not real-time market feeds.
+
+## Air quality
+European AQI, PM2.5 and PM10 from Open-Meteo's air-quality model product; provider timestamp and AIO retrieval timestamp.
