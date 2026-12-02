@@ -83,21 +83,48 @@ def get_earthquakes(period="day"):
     except (requests.RequestException, ValueError, TypeError, KeyError):
         return pd.DataFrame(columns=columns)
 
-@st.cache_data(ttl=900, show_spinner=False)
+@st.cache_data(ttl=300, show_spinner=False)
 def get_news(query="world", limit=20, timespan="24h"):
+    """Return GDELT article metadata and retain a readable diagnostic on failure."""
     if timespan not in {"24h", "48h", "72h", "7d"}:
         timespan = "24h"
+    params = {
+        "query": query or "world", "mode": "artlist", "format": "json",
+        "sort": "DateDesc", "maxrecords": min(max(int(limit), 1), 50),
+        "timespan": timespan,
+    }
     try:
-        data = _json("https://api.gdeltproject.org/api/v2/doc/doc", {
-            "query": query or "world", "mode": "artlist", "format": "json",
-            "sort": "DateDesc", "maxrecords": min(max(int(limit),1),50), "timespan": timespan
-        }, timeout=NEWS_TIMEOUT)
+        data = _json("https://api.gdeltproject.org/api/v2/doc/doc",
+                     params, timeout=NEWS_TIMEOUT)
+        articles = data.get("articles", []) if isinstance(data, dict) else []
+        if not articles:
+            st.session_state["aio_news_diagnostic"] = (
+                "GDELT responded successfully but returned zero articles for "
+                f"'{params['query']}' in the selected {timespan} window."
+            )
+            return []
+        st.session_state["aio_news_diagnostic"] = ""
         return [{
             "title": a.get("title"), "url": a.get("url"), "domain": a.get("domain"),
             "seendate": a.get("seendate"), "language": a.get("language"),
             "sourcecountry": a.get("sourcecountry"), "retrieved_at": utc_now()
-        } for a in data.get("articles", [])]
-    except (requests.RequestException, ValueError, TypeError, KeyError):
+        } for a in articles]
+    except requests.Timeout:
+        st.session_state["aio_news_diagnostic"] = (
+            f"GDELT did not respond within {NEWS_TIMEOUT} seconds. "
+            "This is a provider/network timeout, not an empty news search."
+        )
+        return []
+    except requests.HTTPError as exc:
+        status = exc.response.status_code if exc.response is not None else "unknown"
+        st.session_state["aio_news_diagnostic"] = (
+            f"GDELT returned HTTP {status}. Please retry after a short wait."
+        )
+        return []
+    except (requests.RequestException, ValueError, TypeError, KeyError) as exc:
+        st.session_state["aio_news_diagnostic"] = (
+            f"News request failed: {type(exc).__name__}: {exc}"
+        )
         return []
 
 @st.cache_data(ttl=86400, show_spinner=False)
