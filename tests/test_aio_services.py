@@ -38,12 +38,49 @@ def test_unknown_city_is_not_silently_substituted():
 
 
 def test_news_timespan_validation(monkeypatch):
+    class FakeResponse:
+        content = b"<rss><channel></channel></rss>"
+        def raise_for_status(self):
+            return None
+
     captured = {}
-    def fake_json(url, params=None):
+    def fake_get(url, params=None, **kwargs):
         captured.update(params or {})
-        return {"articles": []}
-    monkeypatch.setattr(svc, "_json", fake_json)
+        return FakeResponse()
+
+    monkeypatch.setattr(svc.requests, "get", fake_get)
     svc.get_news.clear()
     assert svc.get_news("global", 5, "invalid") == []
-    assert captured["timespan"] == "24h"
+    assert "when:1d" in captured["q"]
     svc.get_news.clear()
+
+
+def test_sports_matches_normalization(monkeypatch):
+    payload = {
+        "updated": "2026-12-02T15:00:00+00:00",
+        "matches": [{
+            "home": "India", "away": "Australia", "home_score": "180/4",
+            "away_score": "175/8", "status": "finished", "status_text": "Finished",
+            "time": "2026-12-02T10:00:00+00:00", "competition": "Test Series",
+            "home_logo": "https://example.com/india.png",
+            "away_logo": "https://example.com/australia.png",
+            "url": "/cricket/match/india-vs-australia/"
+        }]
+    }
+    monkeypatch.setattr(svc, "_json", lambda *args, **kwargs: payload)
+    svc.get_sports_matches.clear()
+    rows = svc.get_sports_matches("cricket", 10)
+    assert len(rows) == 1
+    assert rows[0]["home"] == "India"
+    assert rows[0]["url"] == "https://sportscore.com/cricket/match/india-vs-australia/"
+    assert rows[0]["provider"] == "SportScore"
+    svc.get_sports_matches.clear()
+
+
+def test_sports_invalid_type_falls_back_safely(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(svc, "_json", lambda url, params, timeout: captured.update(params) or {"matches": []})
+    svc.get_sports_matches.clear()
+    assert svc.get_sports_matches("unknown", 10) == []
+    assert captured["sport"] == "cricket"
+    svc.get_sports_matches.clear()
