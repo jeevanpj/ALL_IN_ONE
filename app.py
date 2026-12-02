@@ -171,7 +171,11 @@ elif page=="World News":
             st.caption("Indexed article metadata · open the publisher for original reporting.")
             st.markdown("---")
         st.download_button("Download article index CSV",pd.DataFrame(items).to_csv(index=False).encode(),"aio_news_index.csv","text/csv")
-    else: st.warning("GDELT returned no usable articles. The provider can be slow or temporarily unavailable. Wait a moment and retry, or try a more specific search such as technology, India, climate or business.")
+    else:
+        st.warning("No news articles are available for this search right now.")
+        diagnostic=st.session_state.get("aio_news_diagnostic","")
+        if diagnostic: st.error(diagnostic)
+        st.caption("Try a narrower topic or retry later. AIO will not insert sample headlines into a live news feed.")
 
 elif page=="World Economy":
     header("ECONOMY / DEVELOPMENT INDICATORS","Long-run world indicators.","Explore annual World Bank statistics. These are historical series, not live market prices or intraday financial feeds.")
