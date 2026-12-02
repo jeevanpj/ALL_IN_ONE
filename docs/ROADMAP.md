@@ -16,7 +16,7 @@
 - [ ] PostgreSQL persistence and migrations
 - [ ] Append-only ingestion runs and dataset manifests
 - [ ] Scheduled collectors, retries and rate-limit handling
-- [ ] Data-quality checks and schema versioning
+- [x] Generic data-quality and snapshot-freshness checks (schema-specific validation remains planned)
 - [ ] Search across all AIO datasets
 
 ## Release 0.3 — Global geospatial and transport
