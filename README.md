@@ -2,21 +2,112 @@
 
 **The Entire World. One Platform.**
 
-A unified global public-data intelligence workspace. Release 0.1 brings together global environmental signals, earthquake events, indexed world news and annual economic indicators in one dashboard.
+ALL IN ONE (AIO) is a unified global public-data intelligence workspace. Release 0.1 brings weather and air-quality model output, recent earthquake events, indexed world-news coverage and annual economic indicators into one coherent Streamlit application.
 
-> This is a working MVP, not the full global platform vision. Every page identifies its sources and distinguishes model output, recent events and historical indicators. Planned capabilities are labelled as planned.
+> **Scope:** This is a working public-data MVP, not yet the complete global platform vision. Aviation, maritime, public webcams, rail/road mobility, persistent warehouse, AI retrieval, knowledge graphs and forecasting models are future releases. Those features are not represented as live in this release.
 
-## Quick start
+## Working modules
 
-```bash
+| Module | What it does | Provider | Data type |
+|---|---|---|---|
+| Command Center | Signal overview, earthquakes, Bengaluru weather, headlines, world GDP | USGS, Open-Meteo, GDELT, World Bank | Mixed |
+| Global Map | Recent earthquake locations and configured city reference points | USGS, configured coordinates | Recent events/reference points |
+| Weather & Air | Current model conditions, seven-day forecast and air-quality values | Open-Meteo | Model output/forecast |
+| Earthquakes | Time window, magnitude filter, event table and CSV export | USGS ComCat | Recent catalogue events |
+| World News | Keyword search with original publisher links | GDELT DOC API | Indexed article metadata |
+| World Economy | Annual GDP, population, inflation, unemployment and emissions indicators | World Bank | Historical annual statistics |
+| Sources & Status | Provider registry and freshness/usage notes | Project registry | Configuration metadata |
+
+## Technology and architecture
+
+- Python and Streamlit for the unified dashboard.
+- Requests for public REST APIs.
+- Pandas for normalization and tabular analysis.
+- PyDeck for the map visualization.
+- PostgreSQL starter schema in `sql/aio_database_schema.sql` for the next persistence phase.
+- Local collector in `src/aio_live_data_collector.py` for raw JSON archives and processed CSV snapshots.
+
+The dashboard's connectors are separated into `src/aio_services.py`. It reads provider data on demand and uses Streamlit caching; it is not a continuously running data warehouse or background scheduler.
+
+## Run locally on Windows
+
+From the project folder in PowerShell:
+
+```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 streamlit run app.py
 ```
 
-See [README.md](README.md) for setup, architecture, provider notes, data freshness and deployment.
+If PowerShell activation is blocked, use Command Prompt:
 
-**Working modules:** Command Center · Global Map · Weather & Air · Earthquakes · World News · World Economy · Sources & Status.
+```bat
+.venv\Scripts\activate.bat
+```
 
-**Stack:** Python · Streamlit · Pandas · Requests · PyDeck · Public REST APIs.
+To run the separate local collector:
+
+```powershell
+python src/aio_live_data_collector.py
+```
+
+It saves original JSON responses under `data/raw/`, processed CSV snapshots under `data/processed/`, and execution logs under `logs/`. Run it manually or configure a scheduler yourself; local collection only happens while the machine and network are available.
+
+## Deploy on Streamlit Community Cloud
+
+1. Sign in to Streamlit Community Cloud with GitHub.
+2. Create an app from repository `jeevanpj/ALL_IN_ONE`, branch `main`, main file `app.py`.
+3. Deploy. The release 0.1 public connectors do not require API keys.
+4. After deployment, add the public app URL to the portfolio project entry.
+
+GitHub repository hosting does not automatically create a live dashboard URL; a separate app deployment is required.
+
+## Provider and data notes
+
+- **Open-Meteo:** weather and air-quality model APIs. Review [terms](https://open-meteo.com/en/terms) and [documentation](https://open-meteo.com/en/docs). The free API is for permitted non-commercial use under published terms; evaluate commercial access before commercial deployment.
+- **USGS:** official [GeoJSON summary feeds](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php). Event time is distinct from AIO retrieval time.
+- **GDELT:** [DOC API](https://www.gdeltproject.org/) article metadata. AIO links to publisher pages and does not reproduce full articles.
+- **World Bank:** [Indicators API](https://datahelpdesk.worldbank.org/knowledgebase/topics/125589-developer-information). Values are annual and may be published with a reporting delay.
+- **Basemap:** CARTO-hosted style. Review the provider's current tile/style usage terms before scaling; do not assume unlimited free map tile access.
+
+Cache durations reduce duplicate requests (weather 15 minutes, earthquakes 2 minutes, news 15 minutes, air quality 30 minutes, World Bank 24 hours). Cache TTL is not a promise of provider freshness or uptime.
+
+## Repository structure
+
+```text
+ALL_IN_ONE/
+├── app.py
+├── requirements.txt
+├── requirements-dev.txt
+├── README.md
+├── .env.example
+├── .gitignore
+├── .streamlit/config.toml
+├── config/ (settings and source registry)
+├── data/ (raw, processed, manifests and samples)
+├── docs/ (architecture, dictionary and roadmap)
+├── logs/
+├── reports/
+├── sql/aio_database_schema.sql
+├── src/ (API services and local collector)
+└── tests/
+```
+
+## Tests
+
+```powershell
+pip install pytest
+pytest -q
+```
+
+## Integrity and security
+
+- Never commit provider credentials, access tokens, passwords or private information.
+- Distinguish event time, published/seen time and retrieval time.
+- Label forecast and model-derived values accurately.
+- Never fabricate aircraft, vessel, webcam, news or market data.
+- Add future integrations only after checking data coverage, provider access, licence, attribution and rate limits.
+
+See [Architecture](docs/ARCHITECTURE.md), [Data dictionary](docs/DATA_DICTIONARY.md) and [Roadmap](docs/ROADMAP.md).
