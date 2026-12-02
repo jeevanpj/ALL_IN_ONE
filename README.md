@@ -117,3 +117,8 @@ GitHub Actions runs these tests on pushes to `main` and pull requests.
 - Add future integrations only after checking data coverage, provider access, licence, attribution and rate limits.
 
 See [Architecture](docs/ARCHITECTURE.md), [Data dictionary](docs/DATA_DICTIONARY.md) and [Roadmap](docs/ROADMAP.md).
+
+## Scheduled local collection on Windows
+
+A retry-aware scheduled collector is available at `src/aio_scheduled_collector.py`. Run `run_aio_collection.bat` manually first, then follow [the Windows Task Scheduler guide](docs/SCHEDULED_COLLECTION_WINDOWS.md) to create a daily task. It writes to the same local SQLite database used by the Data Storage page and logs to `logs/aio_scheduled_collector.log`. The computer must be awake and online at the scheduled time. This local database is separate from Streamlit Community Cloud storage.
+
