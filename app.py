@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 import pydeck as pdk
 from datetime import datetime, timezone
-from src.aio_services import CITY_CATALOG, get_weather, get_earthquakes, get_news, get_world_bank_indicator, get_air_quality, source_registry, SPORTS, get_sports_matches
+from src.aio_services import CITY_CATALOG, get_weather, get_earthquakes, get_news, get_world_bank_indicator, get_air_quality, source_registry, SPORTS, get_sports_matches, get_airports
 from src import aio_storage
 
 st.set_page_config(page_title="ALL IN ONE | Global Intelligence", page_icon="🌐", layout="wide")
@@ -106,6 +106,20 @@ elif page=="Global Map":
         st.dataframe(eq[["time_utc","magnitude","place","depth_km","url"]],use_container_width=True,hide_index=True)
         st.caption("Source: USGS ComCat GeoJSON. Event times are source-reported UTC times.")
     else: st.warning("Earthquake feed unavailable.")
+    st.markdown("#### Global airport network")
+    st.write("Major and medium airports with scheduled-service designation, shown as infrastructure reference points. These markers do not indicate current airport operations or live flights.")
+    show_airports=st.checkbox("Show scheduled-service airports",value=True)
+    if show_airports:
+        airports=get_airports()
+        if not airports.empty:
+            st.markdown(f'<span class="chip">{len(airports):,} AIRPORT REFERENCE POINTS</span>',unsafe_allow_html=True)
+            airport_view=airports.rename(columns={"latitude_deg":"latitude","longitude_deg":"longitude"})
+            map_points(airport_view,"latitude","longitude","{name}\n{municipality}, {iso_country}\nIATA: {iata_code} · ICAO: {icao_code}",[92,174,255,175],9000)
+            st.caption(f"OurAirports public-domain data · Retrieved: {airports.attrs.get('retrieved_at','timestamp unavailable')} · {airports.attrs.get('source_url','')}")
+            st.dataframe(airports[["name","municipality","iso_country","iata_code","icao_code","type"]].head(100),use_container_width=True,hide_index=True)
+            st.caption("Showing the first 100 airport rows in the table; all filtered airport locations are included in the map.")
+        else:
+            st.warning("OurAirports data could not be retrieved. Try again later.")
     st.markdown("#### Configured city reference points")
     cities=pd.DataFrame([{"city":name,"latitude":xy[0],"longitude":xy[1]} for name,xy in CITY_CATALOG.items()])
     map_points(cities,"latitude","longitude","{city}",[102,230,178,210],48000)
