@@ -162,7 +162,7 @@ elif page=="World News":
         submitted=st.form_submit_button("Search coverage")
     if submitted: st.session_state.news_query=query
     query=st.session_state.get("news_query","world")
-    with st.spinner("Searching GDELT index..."): items=get_news(query,30,period)
+    with st.spinner("Searching GDELT index... This source can take up to 50 seconds to respond."): items=get_news(query,30,period)
     if items:
         for item in items:
             url=item.get("url")
@@ -171,7 +171,7 @@ elif page=="World News":
             st.caption("Indexed article metadata · open the publisher for original reporting.")
             st.markdown("---")
         st.download_button("Download article index CSV",pd.DataFrame(items).to_csv(index=False).encode(),"aio_news_index.csv","text/csv")
-    else: st.info("No articles returned for this query and time window.")
+    else: st.warning("GDELT returned no usable articles. The provider can be slow or temporarily unavailable. Wait a moment and retry, or try a more specific search such as technology, India, climate or business.")
 
 elif page=="World Economy":
     header("ECONOMY / DEVELOPMENT INDICATORS","Long-run world indicators.","Explore annual World Bank statistics. These are historical series, not live market prices or intraday financial feeds.")
