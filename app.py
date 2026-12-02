@@ -155,22 +155,22 @@ elif page=="Earthquakes":
     else: st.error("USGS earthquake feed unavailable.")
 
 elif page=="World News":
-    header("INFORMATION / NEWS INDEX","World news search.","Search article metadata indexed by GDELT. AIO retains links to the original publisher and does not reproduce full copyrighted articles.")
+    header("INFORMATION / NEWS INDEX","World news search.","Search headlines via Google News RSS. AIO links to publisher coverage and does not reproduce full copyrighted articles.")
     with st.form("news_search"):
         query=st.text_input("Search terms",value=st.session_state.get("news_query","world"))
         period=st.selectbox("Time window",["24h","48h","72h","7d"])
         submitted=st.form_submit_button("Search coverage")
     if submitted: st.session_state.news_query=query
     query=st.session_state.get("news_query","world")
-    with st.spinner("Searching GDELT index... This source can take up to 50 seconds to respond."): items=get_news(query,30,period)
+    with st.spinner("Searching Google News RSS..."): items=get_news(query,30,period)
     if items:
         for item in items:
             url=item.get("url")
             st.markdown(f"### [{item.get('title') or 'Untitled article'}]({url})" if url else f"### {item.get('title')}")
             st.write(f"{item.get('domain','Publisher')} · {item.get('seendate','Date unavailable')} · {item.get('language','')}")
-            st.caption("Indexed article metadata · open the publisher for original reporting.")
+            st.caption(str(item.get("publisher", item.get("domain", "Publisher"))) + " · Google News RSS index · open the publisher link for original reporting.")
             st.markdown("---")
-        st.download_button("Download article index CSV",pd.DataFrame(items).to_csv(index=False).encode(),"aio_news_index.csv","text/csv")
+        st.download_button("Download news headlines CSV",pd.DataFrame(items).to_csv(index=False).encode(),"aio_news_index.csv","text/csv")
     else:
         st.warning("No news articles are available for this search right now.")
         diagnostic=st.session_state.get("aio_news_diagnostic","")
