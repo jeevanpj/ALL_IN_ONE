@@ -43,7 +43,7 @@ def get_live_aircraft(region="India"):
         payload = response.json() or {}
         rows = []
         for state in payload.get("states") or []:
-            if len(state) < 11 or state[5] is None or state[6] is None:
+            if len(state) < 11 or state[5] is None or state[6] is None or state[8] is True:
                 continue
             rows.append({
                 "icao24": state[0],
