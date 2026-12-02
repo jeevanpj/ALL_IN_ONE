@@ -1,0 +1,9 @@
+source_id,provider,domain,data_type,endpoint,auth,cache_seconds,status
+SRC001,Open-Meteo,Weather,Current model conditions and forecast,https://api.open-meteo.com/v1/forecast,None for permitted non-commercial use,900,Connected in MVP
+SRC002,Open-Meteo,Environment,Air-quality model output,https://air-quality-api.open-meteo.com/v1/air-quality,None for permitted non-commercial use,1800,Connected in MVP
+SRC003,USGS,Geoscience,Recent earthquake events,https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson,None,120,Connected in MVP
+SRC004,GDELT,News,Indexed article metadata and URLs,https://api.gdeltproject.org/api/v2/doc/doc,None,900,Connected in MVP
+SRC005,World Bank,Economy,Annual development indicators,https://api.worldbank.org/v2,None,86400,Connected in MVP
+SRC006,CARTO,Mapping,Basemap style,https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json,None,Provider managed,Configured
+SRC007,OpenSky Network,Transport,Aviation state vectors,https://opensky-network.org/,Provider dependent,Not connected,Planned
+SRC008,Public webcam providers,Media,Authorized public webcam embeds,Provider dependent,Provider dependent,Not connected,Planned

@@ -1,0 +1,8 @@
+{
+  "product_name": "ALL IN ONE",
+  "tagline": "The Entire World. One Platform.",
+  "technical_identifier": "AIO",
+  "release": "0.1.0",
+  "default_timezone": "UTC",
+  "cache_seconds": {"weather": 900, "earthquakes": 120, "news": 900, "air_quality": 1800, "world_bank": 86400}
+}
