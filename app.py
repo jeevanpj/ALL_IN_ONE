@@ -3,7 +3,7 @@ import pandas as pd
 import pydeck as pdk
 from datetime import datetime, timezone
 from src.aio_services import CITY_CATALOG, get_weather, get_earthquakes, get_news, get_world_bank_indicator, get_air_quality, source_registry, SPORTS, get_sports_matches, get_airports
-from src.aio_aviation import REGIONS, get_live_aircraft, get_live_aircraft_track, search_route_flights
+from src.aio_aviation import REGIONS, get_live_aircraft, get_live_aircraft_track, search_route_flights, search_connections, search_master_data
 from src import aio_storage
 
 st.set_page_config(page_title="ALL IN ONE | Global Intelligence", page_icon="🌐", layout="wide")
@@ -99,7 +99,7 @@ elif page=="Transport":
     st.markdown("---")
     if transport_mode=="By Air":
         st.markdown("### Aviation")
-        air_tab=st.radio("AIR DATA",["Airports","Live flight tracker","Find flights","Arrivals & departures"],horizontal=True,key="aio_air_tab")
+        air_tab=st.radio("AIR DATA",["Airports","Live flight tracker","Find flights","Connections","Master Data","Arrivals & departures"],horizontal=True,key="aio_air_tab")
         if air_tab=="Airports":
             airports=get_airports()
             if not airports.empty:
@@ -237,6 +237,45 @@ elif page=="Transport":
                 elif not route_result.get("error"):
                     st.info("No scheduled flights found for this route and date.")
             st.caption("Schedule/status coverage depends on the provider and route. A scheduled flight is not proof that it is currently airborne. Live aircraft positions are shown in the Live flight tracker.")
+        elif air_tab=="Connections":
+            st.markdown("#### Connecting flight search")
+            st.caption("OAG's connection dataset is refreshed weekly. Results describe viable scheduled connections, not live availability or ticket prices.")
+            with st.form("aio_connections_search"):
+                c1,c2=st.columns(2)
+                with c1: conn_origin=st.text_input("Origin airport (IATA)",value="BOM",max_chars=3).strip().upper()
+                with c2: conn_destination=st.text_input("Destination airport (IATA)",value="LHR",max_chars=3).strip().upper()
+                conn_date=st.date_input("Journey date",value=datetime.now().date(),key="aio_conn_date")
+                conn_submit=st.form_submit_button("Find connections")
+            if conn_submit:
+                with st.spinner("Searching OAG connection data..."):
+                    conn_result=search_connections(conn_origin,conn_destination,conn_date)
+                if conn_result.get("error"):
+                    st.warning(conn_result["error"])
+                elif conn_result.get("data"):
+                    st.success(f"{len(conn_result['data'])} connection record(s) returned.")
+                    st.dataframe(pd.json_normalize(conn_result["data"],sep="_"),use_container_width=True,hide_index=True)
+                    st.caption(f"OAG Flight Info Connections · Retrieved {conn_result.get('retrieved_at')} · Weekly dataset; free-tier limits apply.")
+                else:
+                    st.info("No connection records were returned for this search.")
+        elif air_tab=="Master Data":
+            st.markdown("#### Aviation reference directory")
+            st.caption("Search OAG reference records for airport locations, airline carriers and aircraft equipment. Master Data free access is limited to one result per call.")
+            with st.form("aio_master_data_search"):
+                kind=st.selectbox("Reference type",["Airports","Airlines","Aircraft"])
+                term=st.text_input("Search code or name",value="BOM",help="Airport IATA code, airline code/name, or aircraft type code.")
+                code_type=st.selectbox("Code standard",["IATA","ICAO","FAA"])
+                master_submit=st.form_submit_button("Look up reference")
+            if master_submit:
+                with st.spinner("Looking up OAG master data..."):
+                    master_result=search_master_data(kind,term,code_type)
+                if master_result.get("error"):
+                    st.warning(master_result["error"])
+                elif master_result.get("data"):
+                    st.success("Master Data record returned.")
+                    st.dataframe(pd.json_normalize(master_result["data"],sep="_"),use_container_width=True,hide_index=True)
+                    st.caption(f"OAG Master Data · Retrieved {master_result.get('retrieved_at')} · One result per free-tier call.")
+                else:
+                    st.info("No matching reference record was returned.")
         else:
             st.markdown("#### Airport arrivals and departures")
             st.info("A genuinely live arrivals/departures board is not connected yet. OpenSky's airport arrival/departure endpoints provide delayed historical flight records, not live gate, schedule, delay or landed status. AIO will not present those as live.")
