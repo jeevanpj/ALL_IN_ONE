@@ -12,6 +12,7 @@ def test_city_catalog_coordinates_are_valid():
 def test_source_registry_distinguishes_planned_connectors():
     rows = svc.source_registry()
     assert any(r[0] == "USGS ComCat" and r[-1] == "Connected" for r in rows)
+    assert any(r[0] == "GDELT DOC API" and "rate-limited" in r[-1].lower() for r in rows)
     assert any(r[0] == "OpenSky Network" and r[-1] == "Planned" for r in rows)
 
 
