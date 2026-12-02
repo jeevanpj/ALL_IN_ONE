@@ -3,6 +3,7 @@ import pandas as pd
 import pydeck as pdk
 from datetime import datetime, timezone
 from src.aio_services import CITY_CATALOG, get_weather, get_earthquakes, get_news, get_world_bank_indicator, get_air_quality, source_registry, SPORTS, get_sports_matches
+from src import aio_storage
 
 st.set_page_config(page_title="ALL IN ONE | Global Intelligence", page_icon="🌐", layout="wide")
 
@@ -53,7 +54,7 @@ with st.sidebar:
     st.markdown('<div class="aio-brand">ALL IN <span>ONE</span></div>',unsafe_allow_html=True)
     st.caption("THE ENTIRE WORLD. ONE PLATFORM.")
     st.markdown("---")
-    page=st.radio("WORKSPACE",["World News","Sports","Command Center","Global Map","Weather & Air","Earthquakes","World Economy","Sources & Status","About AIO"])
+    page=st.radio("WORKSPACE",["World News","Sports","Command Center","Global Map","Weather & Air","Earthquakes","World Economy","Data Storage","Sources & Status","About AIO"])
     st.markdown("---")
     st.caption("DATA PRINCIPLES")
     st.caption("• Public and permitted sources")
