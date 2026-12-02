@@ -2,7 +2,7 @@
 
 **The Entire World. One Platform.**
 
-ALL IN ONE (AIO) is a unified global public-data intelligence workspace. Release 0.1 brings weather and air-quality model output, recent earthquake events, Google News RSS headline search and annual economic indicators into one coherent Streamlit application.
+ALL IN ONE (AIO) is a unified global public-data intelligence workspace. Release 0.1 brings weather and air-quality model output, recent earthquake events, Google News RSS headline search, sports scores and fixtures, and annual economic indicators into one coherent Streamlit application.
 
 > **Scope:** This is a working public-data MVP, not yet the complete global platform vision. Aviation, maritime, public webcams, rail/road mobility, persistent warehouse, AI retrieval, knowledge graphs and forecasting models are future releases. Those features are not represented as live in this release.
 
