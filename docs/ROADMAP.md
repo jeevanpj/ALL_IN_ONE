@@ -21,6 +21,7 @@
 
 ## Release 0.3 — Global geospatial and transport
 - [ ] MapLibre vector map with viewport-aware loading
+- [x] Global major/medium airport reference layer from OurAirports (not live operational status)
 - [ ] Roads, rail, weather and disaster layers
 - [ ] Aviation and maritime connectors after provider terms/access review
 - [ ] Authorized public webcam embeds only
