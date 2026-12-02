@@ -13,7 +13,7 @@ AIO is one application with a shared navigation shell, source registry and prove
 ## Connected public sources
 - Open-Meteo Forecast and Air Quality APIs: model products, not ground-station observations.
 - USGS ComCat GeoJSON: recent event catalogue; source event time differs from AIO retrieval time.
-- GDELT DOC API: indexed article metadata and publisher URLs; no full-article republication.
+- Google News RSS: headline search results and publisher URLs; no full-article republication.\n- SportScore: match scores/listings for cricket, football, basketball and tennis; provider attribution is displayed in the Sports page.
 - World Bank Indicators API: annual historical indicators, subject to reporting delay.
 - CARTO GL style: configured basemap; review usage terms before scaling.
 
