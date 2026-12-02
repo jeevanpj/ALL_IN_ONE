@@ -43,3 +43,19 @@ def test_payload_is_stored_as_valid_json(tmp_path, monkeypatch):
     storage.save_dataset("sample", "test", [{"value": 12}])
     records = storage.read_saved_records("sample")
     assert json.loads(json.dumps(records[0]["payload"]))["value"] == 12
+
+def test_data_quality_report_flags_empty_and_duplicate_keys(tmp_path, monkeypatch):
+    monkeypatch.setenv("AIO_DATABASE_PATH", str(tmp_path / "aio_test.db"))
+    storage.save_dataset(
+        "sample",
+        "test source",
+        [{"id": "same", "value": 1}, {"id": "same", "value": 2}, {}],
+    )
+    report = storage.data_quality_report()
+    assert len(report) == 1
+    assert report[0]["dataset_id"] == "sample"
+    assert report[0]["duplicate_keys"] == 1
+    assert report[0]["empty_payloads"] == 1
+    assert report[0]["missing_source_urls"] == 3
+    assert report[0]["quality_status"] == "CHECK"
+
