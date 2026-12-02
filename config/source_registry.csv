@@ -5,7 +5,7 @@ SRC003,USGS,Geoscience,Recent earthquake events,https://earthquake.usgs.gov/eart
 SRC004,Google News RSS,News,Searchable headline metadata and publisher links,https://news.google.com/rss/search,None,600,Connected in MVP
 SRC005,World Bank,Economy,Annual development indicators,https://api.worldbank.org/v2,None,86400,Connected in MVP
 SRC006,CARTO,Mapping,Basemap style,https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json,None,Provider managed,Configured
-SRC007,OpenSky Network,Transport,Aviation state vectors,https://opensky-network.org/,Provider dependent,Not connected,Planned
+SRC007,OpenSky Network,Transport,Regional live aircraft state vectors and experimental aircraft tracks,https://opensky-network.org/api/states/all,Anonymous bounded-region access; quotas apply,60,Connected with coverage and rate limits
 SRC008,Public webcam providers,Media,Authorized public webcam embeds,Provider dependent,Provider dependent,Not connected,Planned
 SRC009,SportScore,Sports,Cricket football basketball tennis match scores and fixtures,https://sportscore.com/api/widget/matches/,None,60,Connected in MVP
 SRC010,AIO Local SQLite,Data Platform,Append-only local snapshots and ingestion history,data/aio_platform.db,Local file,On demand,Connected in MVP
