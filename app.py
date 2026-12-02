@@ -1,0 +1,228 @@
+import streamlit as st
+import pandas as pd
+import pydeck as pdk
+from datetime import datetime, timezone
+from src.aio_services import CITY_CATALOG, get_weather, get_earthquakes, get_news, get_world_bank_indicator, get_air_quality, source_registry
+
+st.set_page_config(page_title="ALL IN ONE | Global Intelligence", page_icon="🌐", layout="wide")
+
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
+:root{--bg:#080e18;--panel:#101b2a;--line:rgba(151,177,205,.16);--green:#66e6b2;--muted:#95a8bd}
+html,body,[class*="css"]{font-family:'Manrope',sans-serif}
+.stApp{background:radial-gradient(ellipse at 80% 0%,rgba(41,135,112,.15),transparent 33%),#080e18;color:#edf5fb}
+[data-testid="stSidebar"]{background:#0b1421;border-right:1px solid var(--line)}
+.block-container{padding-top:1.7rem;max-width:1500px}
+.aio-brand{font-size:1.05rem;font-weight:800;letter-spacing:.16em;color:#f0f7fb}.aio-brand span{color:var(--green)}
+.kicker{color:var(--green);font:500 .68rem 'DM Mono',monospace;letter-spacing:.18em;text-transform:uppercase}
+.hero{font-size:clamp(2rem,4vw,3.4rem);font-weight:800;letter-spacing:-.055em;line-height:1.05;margin:.3rem 0 .55rem}
+.sub{color:#9eb0c3;max-width:850px;font-size:.98rem}
+.card{background:linear-gradient(145deg,rgba(18,32,49,.96),rgba(12,22,36,.96));border:1px solid var(--line);border-radius:17px;padding:17px 18px;min-height:106px}
+.label{color:#91a5ba;font:500 .66rem 'DM Mono',monospace;letter-spacing:.1em;text-transform:uppercase}
+.value{font-size:1.8rem;font-weight:800;letter-spacing:-.04em;margin:.25rem 0;color:#f3f8fc}
+.note{color:#8da3b8;font-size:.74rem}
+.chip{display:inline-block;border:1px solid rgba(102,230,178,.24);color:#74e9b9;background:rgba(102,230,178,.07);padding:4px 9px;border-radius:99px;font:500 .65rem 'DM Mono',monospace}
+.section{font-size:1.12rem;font-weight:750;letter-spacing:-.025em;margin:.6rem 0 .15rem}
+.stButton>button,.stDownloadButton>button{border-radius:10px;border:1px solid rgba(102,230,178,.35);background:rgba(102,230,178,.09);color:#dff9ed}
+div[data-testid="stMetric"]{background:linear-gradient(145deg,rgba(18,32,49,.96),rgba(12,22,36,.96));border:1px solid var(--line);padding:15px 16px;border-radius:15px}
+div[data-testid="stMetricValue"]{color:#f3f8fc}
+hr{border-color:var(--line)} footer{visibility:hidden}
+</style>
+""", unsafe_allow_html=True)
+
+def header(k,t,d):
+    st.markdown(f'<div class="kicker">{k}</div><div class="hero">{t}</div><div class="sub">{d}</div>',unsafe_allow_html=True)
+
+def card(label,value,note):
+    st.markdown(f'<div class="card"><div class="label">{label}</div><div class="value">{value}</div><div class="note">{note}</div></div>',unsafe_allow_html=True)
+
+def map_points(df,lat,lon,tooltip,colour=[102,230,178,200],radius=18000):
+    if df is None or df.empty:
+        st.info("No mappable records returned by the selected source.")
+        return
+    df=df.dropna(subset=[lat,lon]).copy()
+    if df.empty:
+        st.info("No valid coordinates in this response.")
+        return
+    view=pdk.ViewState(latitude=float(df[lat].mean()),longitude=float(df[lon].mean()),zoom=1.05,pitch=0)
+    layer=pdk.Layer("ScatterplotLayer",data=df,get_position=f"[{lon}, {lat}]",get_fill_color=colour,get_radius=radius,radius_min_pixels=4,radius_max_pixels=18,pickable=True,auto_highlight=True)
+    st.pydeck_chart(pdk.Deck(layers=[layer],initial_view_state=view,map_style="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",tooltip={"text":tooltip}),use_container_width=True)
+
+with st.sidebar:
+    st.markdown('<div class="aio-brand">ALL IN <span>ONE</span></div>',unsafe_allow_html=True)
+    st.caption("THE ENTIRE WORLD. ONE PLATFORM.")
+    st.markdown("---")
+    page=st.radio("WORKSPACE",["Command Center","Global Map","Weather & Air","Earthquakes","World News","World Economy","Sources & Status","About AIO"])
+    st.markdown("---")
+    st.caption("DATA PRINCIPLES")
+    st.caption("• Public and permitted sources")
+    st.caption("• Source links and timestamps")
+    st.caption("• Forecast ≠ observation")
+    st.caption("• No fabricated live status")
+    st.markdown("---")
+    st.markdown('<span class="chip">PUBLIC DATA MVP · 0.1</span>',unsafe_allow_html=True)
+
+if page=="Command Center":
+    header("GLOBAL INTELLIGENCE / OVERVIEW","The world, in one view.","A unified workspace for public information, environmental signals, world events and economic indicators — with source transparency built in.")
+    st.markdown(f'<span class="chip">SESSION · {datetime.now(timezone.utc).strftime("%d %b %Y · %H:%M UTC")}</span>',unsafe_allow_html=True)
+    with st.spinner("Collecting public signals from connected providers..."):
+        eq=get_earthquakes("day"); w=get_weather("Bengaluru"); news=get_news("world",8); econ=get_world_bank_indicator("WLD","NY.GDP.MKTP.CD")
+    a,b,c,d=st.columns(4)
+    with a: card("EARTHQUAKES / 24H",f"{len(eq):,}","USGS all-day feed")
+    with b: card("BENGALURU TEMPERATURE",f"{w['temperature']} °C" if w and w.get("temperature") is not None else "—","Open-Meteo current model conditions")
+    with c: card("NEWS ARTICLES",f"{len(news):,}","GDELT indexed world coverage")
+    with d: card("WORLD GDP",f"${econ['value']/1e12:.2f}T" if econ and econ.get("value") else "—",f"World Bank · {econ['year']} current US$" if econ else "Latest available annual indicator")
+    left,right=st.columns([1.2,.8],gap="large")
+    with left:
+        st.markdown('<div class="section">Earth activity</div><div class="note">Recent events in the official USGS all-day feed.</div>',unsafe_allow_html=True)
+        if not eq.empty:
+            eq["lat"]=pd.to_numeric(eq.latitude,errors="coerce"); eq["lon"]=pd.to_numeric(eq.longitude,errors="coerce")
+            map_points(eq.head(300),"lat","lon","{place}\nMagnitude: {magnitude}\nDepth: {depth_km} km",[255,126,92,190],22000)
+            st.caption(f"Source: USGS · Retrieved: {eq.attrs.get('retrieved_at','timestamp unavailable')}")
+        else: st.info("USGS feed currently unavailable.")
+    with right:
+        st.markdown('<div class="section">World headlines</div><div class="note">GDELT article index, linking to original publishers.</div>',unsafe_allow_html=True)
+        if news:
+            for item in news[:7]:
+                st.markdown(f"**[{item.get('title') or 'Untitled article'}]({item.get('url')})**")
+                st.caption(f"{item.get('domain','Publisher')} · {item.get('seendate','Date unavailable')}")
+                st.markdown("---")
+        else: st.info("No indexed articles returned.")
+    st.caption("The dashboard only displays values returned by its providers. Data can be delayed, revised or temporarily unavailable.")
+
+elif page=="Global Map":
+    header("GEOSPATIAL / EXPLORER","Global event map.","Explore recent USGS earthquake events and configured city reference points. This is an event explorer, not a turn-by-turn navigation service.")
+    period=st.selectbox("Earthquake time window",["hour","day","week","month"],index=1)
+    minimum=st.slider("Minimum magnitude",0.0,7.0,0.0,0.5)
+    eq=get_earthquakes(period)
+    if not eq.empty:
+        eq["magnitude_num"]=pd.to_numeric(eq.magnitude,errors="coerce")
+        eq=eq[eq.magnitude_num.fillna(0)>=minimum].copy()
+        eq["lat"]=pd.to_numeric(eq.latitude,errors="coerce"); eq["lon"]=pd.to_numeric(eq.longitude,errors="coerce")
+        st.markdown(f'<span class="chip">{len(eq):,} EVENTS IN SELECTED FEED</span>',unsafe_allow_html=True)
+        map_points(eq,"lat","lon","{place}\nMagnitude: {magnitude}\nDepth: {depth_km} km",[255,120,85,200],22000)
+        st.dataframe(eq[["time_utc","magnitude","place","depth_km","url"]],use_container_width=True,hide_index=True)
+        st.caption("Source: USGS ComCat GeoJSON. Event times are source-reported UTC times.")
+    else: st.warning("Earthquake feed unavailable.")
+    st.markdown("#### Configured city reference points")
+    cities=pd.DataFrame([{"city":name,"latitude":xy[0],"longitude":xy[1]} for name,xy in CITY_CATALOG.items()])
+    map_points(cities,"latitude","longitude","{city}",[102,230,178,210],48000)
+
+elif page=="Weather & Air":
+    header("ENVIRONMENT / WEATHER","Atmospheric conditions.","Current model conditions, forecast outlook and air-quality model values. Forecasts and model outputs are not presented as ground-station observations.")
+    city=st.selectbox("Select a city",list(CITY_CATALOG))
+    with st.spinner(f"Loading {city} weather and air-quality..."):
+        w=get_weather(city); aq=get_air_quality(city)
+    if w:
+        cols=st.columns(4)
+        vals=[("Temperature",w.get("temperature"),"°C"),("Humidity",w.get("humidity"),"%"),("Wind speed",w.get("wind_speed"),"km/h"),("Precipitation",w.get("precipitation"),"mm")]
+        for col,(name,val,unit) in zip(cols,vals):
+            with col: st.metric(name,f"{val} {unit}" if val is not None else "—")
+        st.caption(f"Current model conditions · {w.get('time')} · {w.get('timezone')} · Open-Meteo · Retrieved {w.get('retrieved_at')}")
+        if w.get("daily"):
+            df=pd.DataFrame(w["daily"]).set_index("date")
+            st.markdown("#### 7-day forecast · temperature")
+            st.line_chart(df[["temperature_max","temperature_min"]],color=["#66e6b2","#7da8ff"])
+            st.dataframe(df.reset_index(),use_container_width=True,hide_index=True)
+    else: st.warning("Weather service did not return usable data.")
+    st.markdown("#### Air quality")
+    if aq:
+        q1,q2,q3=st.columns(3)
+        with q1: st.metric("European AQI",aq.get("european_aqi","—"))
+        with q2: st.metric("PM2.5",f"{aq.get('pm2_5','—')} µg/m³")
+        with q3: st.metric("PM10",f"{aq.get('pm10','—')} µg/m³")
+        st.caption(f"Open-Meteo Air Quality · model output · {aq.get('time')} · Retrieved {aq.get('retrieved_at')}")
+    else: st.info("Air-quality output unavailable.")
+    st.markdown("#### Configured cities")
+    st.dataframe(pd.DataFrame([{"City":k,"Latitude":v[0],"Longitude":v[1]} for k,v in CITY_CATALOG.items()]),use_container_width=True,hide_index=True)
+
+elif page=="Earthquakes":
+    header("EARTH SYSTEM / SEISMIC ACTIVITY","Earthquake catalogue.","Recent events reported in the USGS ComCat system. Magnitude and depth may be revised as event solutions are updated.")
+    period=st.selectbox("Time range",["hour","day","week","month"],index=1)
+    minimum=st.slider("Minimum magnitude",0.0,8.0,2.5,0.5)
+    eq=get_earthquakes(period)
+    if not eq.empty:
+        eq["magnitude_num"]=pd.to_numeric(eq.magnitude,errors="coerce")
+        out=eq[eq.magnitude_num.fillna(0)>=minimum]
+        a,b,c=st.columns(3)
+        with a: st.metric("Events in feed",len(eq))
+        with b: st.metric("After filter",len(out))
+        with c: st.metric("Largest magnitude",f"{eq.magnitude_num.max():.1f}" if eq.magnitude_num.notna().any() else "—")
+        st.dataframe(out[["time_utc","magnitude","place","depth_km","status","url"]],use_container_width=True,hide_index=True)
+        st.download_button("Download filtered events CSV",out.to_csv(index=False).encode(),"aio_earthquakes.csv","text/csv")
+        st.caption(f"USGS GeoJSON · Retrieved {eq.attrs.get('retrieved_at','not supplied')}")
+    else: st.error("USGS earthquake feed unavailable.")
+
+elif page=="World News":
+    header("INFORMATION / NEWS INDEX","World news search.","Search article metadata indexed by GDELT. AIO retains links to the original publisher and does not reproduce full copyrighted articles.")
+    with st.form("news_search"):
+        query=st.text_input("Search terms",value=st.session_state.get("news_query","world"))
+        period=st.selectbox("Time window",["24h","48h","72h","7d"])
+        submitted=st.form_submit_button("Search coverage")
+    if submitted: st.session_state.news_query=query
+    query=st.session_state.get("news_query","world")
+    with st.spinner("Searching GDELT index..."): items=get_news(query,30,period)
+    if items:
+        for item in items:
+            url=item.get("url")
+            st.markdown(f"### [{item.get('title') or 'Untitled article'}]({url})" if url else f"### {item.get('title')}")
+            st.write(f"{item.get('domain','Publisher')} · {item.get('seendate','Date unavailable')} · {item.get('language','')}")
+            st.caption("Indexed article metadata · open the publisher for original reporting.")
+            st.markdown("---")
+        st.download_button("Download article index CSV",pd.DataFrame(items).to_csv(index=False).encode(),"aio_news_index.csv","text/csv")
+    else: st.info("No articles returned for this query and time window.")
+
+elif page=="World Economy":
+    header("ECONOMY / DEVELOPMENT INDICATORS","Long-run world indicators.","Explore annual World Bank statistics. These are historical series, not live market prices or intraday financial feeds.")
+    countries={"World":"WLD","India":"IND","United States":"USA","China":"CHN","Japan":"JPN","Germany":"DEU","Brazil":"BRA","United Kingdom":"GBR"}
+    indicators={"GDP (current US$)":"NY.GDP.MKTP.CD","GDP per capita (current US$)":"NY.GDP.PCAP.CD","Population, total":"SP.POP.TOTL","Inflation, consumer prices (annual %)":"FP.CPI.TOTL.ZG","Unemployment, total (%)":"SL.UEM.TOTL.ZS","CO₂ emissions (metric tons per capita)":"EN.ATM.CO2E.PC"}
+    c1,c2=st.columns(2)
+    with c1: country=st.selectbox("Economy",list(countries))
+    with c2: indicator=st.selectbox("Indicator",list(indicators))
+    series=get_world_bank_indicator(countries[country],indicators[indicator],full=True)
+    if series:
+        df=pd.DataFrame(series).sort_values("year")
+        latest=df.dropna(subset=["value"]).tail(1)
+        if not latest.empty: st.metric("Latest available value",f"{latest.iloc[0]['value']:,.2f}",str(int(latest.iloc[0]["year"])))
+        st.line_chart(df.set_index("year")[["value"]])
+        st.dataframe(df.sort_values("year",ascending=False),use_container_width=True,hide_index=True)
+        st.download_button("Download indicator CSV",df.to_csv(index=False).encode(),f"world_bank_{indicators[indicator]}.csv","text/csv")
+        st.caption("World Bank Indicators API · annual series · Latest reporting year varies by indicator.")
+    else: st.info("No indicator values returned for this selection.")
+
+elif page=="Sources & Status":
+    header("PROVENANCE / OBSERVABILITY","Know where every signal comes from.","Provider registry and cache behaviour. This table describes integration configuration; it is not a claim of guaranteed provider uptime.")
+    df=pd.DataFrame(source_registry(),columns=["Provider","Domain","Data type","Cache / refresh","Integration status"])
+    st.dataframe(df,use_container_width=True,hide_index=True)
+    st.markdown("#### Freshness and interpretation")
+    st.write("AIO retrieval timestamps identify when the app fetched a response. Provider event times and publication/seen dates are preserved separately where supplied. Forecasts are model products; World Bank data are annual statistics. A cache duration does not guarantee source freshness.")
+    st.markdown("#### Usage and licensing")
+    st.write("Check provider terms, attribution requirements and rate limits before scaling. Open-Meteo's free API is intended for non-commercial use under its published terms; assess commercial access before commercial use. CARTO map tiles are hosted by the provider; review usage policy.")
+    st.markdown("#### Integrity rules")
+    st.write("- No simulated aircraft, ship or webcam feeds presented as live.")
+    st.write("- Missing upstream results are displayed as unavailable.")
+    st.write("- News pages link to original publishers.")
+    st.write("- Public webcam integrations will be added only where embedding is explicitly permitted.")
+
+elif page=="About AIO":
+    header("PRODUCT / PROJECT BRIEF","ALL IN ONE.","The Entire World. One Platform.")
+    st.markdown("### Product vision")
+    st.write("A unified global information and intelligence platform that brings public information domains into one searchable, map-aware workspace.")
+    st.markdown("### Working in release 0.1")
+    st.write("- Unified command center and global event map")
+    st.write("- Multi-city weather forecasts and air-quality model values")
+    st.write("- USGS recent earthquake catalogue")
+    st.write("- GDELT indexed news search with original publisher links")
+    st.write("- World Bank annual development indicators")
+    st.write("- Source registry and CSV downloads")
+    st.markdown("### Planned expansion")
+    st.write("Transport, aviation, maritime, ports, rail, public webcams where authorized, disaster alerts, richer vector mapping, AI search, retrieval-augmented generation, knowledge graphs and predictive analytics.")
+    st.markdown("### Technology")
+    st.write("Python · Streamlit · Pandas · Requests · PyDeck · REST APIs · GitHub")
+    st.markdown("### Product principles")
+    st.write("One coherent product, free-first infrastructure, verified public sources, transparent freshness and no claims of real-time coverage unless the source actually provides it.")
+    st.markdown("[Open the ALL IN ONE GitHub repository](https://github.com/jeevanpj/ALL_IN_ONE)")
+
+st.markdown("---")
+st.caption("ALL IN ONE · The Entire World. One Platform. | Release 0.1 public-data MVP | Availability depends on upstream providers.")

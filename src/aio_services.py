@@ -1,0 +1,151 @@
+"""AIO public data connectors. Empty results indicate provider failure, not synthetic replacement data."""
+from datetime import datetime, timezone
+import requests
+import pandas as pd
+import streamlit as st
+
+HEADERS = {"User-Agent": "ALL-IN-ONE-Global-Intelligence/0.1 public-data-app"}
+TIMEOUT = 18
+CITY_CATALOG = {
+    "Bengaluru": (12.9716, 77.5946), "Delhi": (28.6139, 77.2090),
+    "Mumbai": (19.0760, 72.8777), "Singapore": (1.3521, 103.8198),
+    "London": (51.5072, -0.1276), "New York": (40.7128, -74.0060),
+    "Tokyo": (35.6762, 139.6503), "São Paulo": (-23.5505, -46.6333),
+}
+
+def utc_now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+def _json(url, params=None):
+    response = requests.get(url, params=params, headers=HEADERS, timeout=TIMEOUT)
+    response.raise_for_status()
+    return response.json()
+
+@st.cache_data(ttl=900, show_spinner=False)
+def get_weather(city):
+    if city not in CITY_CATALOG:
+        return None
+    lat, lon = CITY_CATALOG[city]
+    try:
+        data = _json("https://api.open-meteo.com/v1/forecast", {
+            "latitude": lat, "longitude": lon,
+            "current": "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m",
+            "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+            "forecast_days": 7, "timezone": "auto"
+        })
+        cur, daily = data.get("current", {}), data.get("daily", {})
+        forecast = []
+        for i, day in enumerate(daily.get("time", [])):
+            forecast.append({
+                "date": day,
+                "temperature_max": (daily.get("temperature_2m_max") or [None]*99)[i],
+                "temperature_min": (daily.get("temperature_2m_min") or [None]*99)[i],
+                "rain_probability_max": (daily.get("precipitation_probability_max") or [None]*99)[i],
+                "weather_code": (daily.get("weather_code") or [None]*99)[i],
+            })
+        return {
+            "city": city, "latitude": lat, "longitude": lon,
+            "temperature": cur.get("temperature_2m"), "feels_like": cur.get("apparent_temperature"),
+            "humidity": cur.get("relative_humidity_2m"), "wind_speed": cur.get("wind_speed_10m"),
+            "precipitation": cur.get("precipitation"), "weather_code": cur.get("weather_code"),
+            "time": cur.get("time"), "timezone": data.get("timezone"),
+            "retrieved_at": utc_now(), "daily": forecast,
+            "source": "Open-Meteo", "source_url": "https://open-meteo.com/"
+        }
+    except (requests.RequestException, ValueError, TypeError, KeyError, IndexError):
+        return None
+
+@st.cache_data(ttl=120, show_spinner=False)
+def get_earthquakes(period="day"):
+    if period not in {"hour", "day", "week", "month"}:
+        period = "day"
+    url = f"https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_{period}.geojson"
+    columns = ["event_id","time_utc","magnitude","place","longitude","latitude","depth_km","status","url","tsunami"]
+    try:
+        payload = _json(url)
+        rows = []
+        for f in payload.get("features", []):
+            p = f.get("properties") or {}
+            c = (f.get("geometry") or {}).get("coordinates") or [None, None, None]
+            rows.append({
+                "event_id": f.get("id"),
+                "time_utc": datetime.fromtimestamp(p["time"]/1000, timezone.utc).isoformat() if p.get("time") else None,
+                "magnitude": p.get("mag"), "place": p.get("place"),
+                "longitude": c[0] if len(c)>0 else None, "latitude": c[1] if len(c)>1 else None,
+                "depth_km": c[2] if len(c)>2 else None, "status": p.get("status"),
+                "url": p.get("url"), "tsunami": p.get("tsunami")
+            })
+        df = pd.DataFrame(rows, columns=columns)
+        df.attrs["retrieved_at"] = utc_now()
+        df.attrs["source_generated"] = payload.get("metadata", {}).get("generated")
+        return df
+    except (requests.RequestException, ValueError, TypeError, KeyError):
+        return pd.DataFrame(columns=columns)
+
+@st.cache_data(ttl=900, show_spinner=False)
+def get_news(query="world", limit=20, timespan="24h"):
+    if timespan not in {"24h", "48h", "72h", "7d"}:
+        timespan = "24h"
+    try:
+        data = _json("https://api.gdeltproject.org/api/v2/doc/doc", {
+            "query": query or "world", "mode": "artlist", "format": "json",
+            "sort": "DateDesc", "maxrecords": min(max(int(limit),1),50), "timespan": timespan
+        })
+        return [{
+            "title": a.get("title"), "url": a.get("url"), "domain": a.get("domain"),
+            "seendate": a.get("seendate"), "language": a.get("language"),
+            "sourcecountry": a.get("sourcecountry"), "retrieved_at": utc_now()
+        } for a in data.get("articles", [])]
+    except (requests.RequestException, ValueError, TypeError, KeyError):
+        return []
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def get_world_bank_indicator(country, indicator, full=False):
+    try:
+        data = _json(f"https://api.worldbank.org/v2/country/{country}/indicator/{indicator}",
+                     {"format":"json","per_page":100})
+        if not isinstance(data, list) or len(data)<2 or not data[1]:
+            return [] if full else None
+        rows = []
+        for r in data[1]:
+            rows.append({
+                "year": int(r["date"]) if r.get("date") else None,
+                "value": float(r["value"]) if r.get("value") is not None else None,
+                "country": (r.get("country") or {}).get("value"),
+                "indicator": (r.get("indicator") or {}).get("value"),
+                "retrieved_at": utc_now()
+            })
+        if full:
+            return rows
+        valid = [r for r in rows if r["value"] is not None]
+        return max(valid, key=lambda x:x["year"]) if valid else None
+    except (requests.RequestException, ValueError, TypeError, KeyError):
+        return [] if full else None
+
+@st.cache_data(ttl=1800, show_spinner=False)
+def get_air_quality(city):
+    if city not in CITY_CATALOG:
+        return None
+    lat, lon = CITY_CATALOG[city]
+    try:
+        data = _json("https://air-quality-api.open-meteo.com/v1/air-quality", {
+            "latitude":lat, "longitude":lon, "current":"european_aqi,pm10,pm2_5", "timezone":"auto"
+        })
+        cur = data.get("current", {})
+        return {"european_aqi":cur.get("european_aqi"),"pm10":cur.get("pm10"),
+                "pm2_5":cur.get("pm2_5"),"time":cur.get("time"),"retrieved_at":utc_now()}
+    except (requests.RequestException, ValueError, TypeError, KeyError):
+        return None
+
+def source_registry():
+    return [
+        ["Open-Meteo Forecast","Weather","Forecast/current model conditions","15 min","Connected"],
+        ["Open-Meteo Air Quality","Environment","Air-quality model output","30 min","Connected"],
+        ["USGS ComCat","Geoscience","Recent earthquake GeoJSON events","2 min","Connected"],
+        ["GDELT DOC API","News","Indexed article metadata and source links","15 min","Connected"],
+        ["World Bank Indicators","Economy","Annual historical indicators","24 hours","Connected"],
+        ["CARTO basemap","Maps","Basemap style","Provider-managed","Configured"],
+        ["OpenSky Network","Aviation","Live state vectors","Not connected","Planned"],
+        ["Maritime/AIS providers","Shipping","Vessel positions and port events","Not connected","Planned"],
+        ["Authorized webcam publishers","Public media","Public embeddable streams","Not connected","Planned"],
+    ]
