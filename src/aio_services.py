@@ -184,12 +184,66 @@ def get_air_quality(city):
     except (requests.RequestException, ValueError, TypeError, KeyError):
         return None
 
+
+SPORTS = {
+    "Cricket": "cricket",
+    "Football": "football",
+    "Basketball": "basketball",
+    "Tennis": "tennis",
+}
+
+@st.cache_data(ttl=60, show_spinner=False)
+def get_sports_matches(sport="cricket", limit=30):
+    """Fetch recent/live/upcoming match cards from SportScore public API."""
+    sport = sport if sport in SPORTS.values() else "cricket"
+    limit = min(max(int(limit), 1), 50)
+    try:
+        payload = _json(
+            "https://sportscore.com/api/widget/matches/",
+            {"sport": sport, "limit": limit, "src": "all-in-one"},
+            timeout=TIMEOUT,
+        )
+        matches = payload.get("matches", []) if isinstance(payload, dict) else []
+        rows = []
+        for match in matches:
+            relative_url = match.get("url") or ""
+            if relative_url.startswith("/"):
+                match_url = "https://sportscore.com" + relative_url
+            elif relative_url.startswith("https://sportscore.com/"):
+                match_url = relative_url
+            else:
+                match_url = "https://sportscore.com/"
+            rows.append({
+                "sport": sport,
+                "home": match.get("home") or "Home",
+                "away": match.get("away") or "Away",
+                "home_score": match.get("home_score") or "—",
+                "away_score": match.get("away_score") or "—",
+                "status": match.get("status") or "unknown",
+                "status_text": match.get("status_text") or "Status unavailable",
+                "time": match.get("time"),
+                "competition": match.get("competition") or "Competition unavailable",
+                "home_logo": match.get("home_logo"),
+                "away_logo": match.get("away_logo"),
+                "competition_logo": match.get("competition_logo"),
+                "country": match.get("country"),
+                "url": match_url,
+                "provider_updated_at": payload.get("updated"),
+                "retrieved_at": utc_now(),
+                "provider": "SportScore",
+            })
+        return rows
+    except (requests.RequestException, ValueError, TypeError, KeyError):
+        return []
+
+
 def source_registry():
     return [
         ["Open-Meteo Forecast","Weather","Forecast/current model conditions","15 min","Connected"],
         ["Open-Meteo Air Quality","Environment","Air-quality model output","30 min","Connected"],
         ["USGS ComCat","Geoscience","Recent earthquake GeoJSON events","2 min","Connected"],
         ["Google News RSS","News","Searchable headline metadata and publisher links","10 min","Connected"],
+        ["SportScore","Sports","Cricket, football, basketball and tennis match scores and fixtures","60 sec provider cache","Connected"],
         ["GDELT DOC API","News","Indexed article metadata and source links","Provider-limited","Rate-limited / not used by search"],
         ["World Bank Indicators","Economy","Annual historical indicators","24 hours","Connected"],
         ["CARTO basemap","Maps","Basemap style","Provider-managed","Configured"],
