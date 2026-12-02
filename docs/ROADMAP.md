@@ -6,11 +6,11 @@
 - [x] Global earthquake map and configured city map
 - [x] Open-Meteo weather and air-quality views
 - [x] USGS recent earthquake catalogue
-- [x] GDELT indexed news search with original publisher links
+- [x] Google News RSS headline search with publisher links and available images\n- [x] Sports scores and fixtures for cricket, football, basketball and tennis
 - [x] World Bank annual indicators
 - [x] Source registry, freshness notes and CSV downloads
 
-## Release 0.2 — Data platform
+## Release 0.2 — Data platform\n- [ ] Sports competition filters, standings and match detail views
 - [ ] PostgreSQL persistence and migrations
 - [ ] Append-only ingestion runs and dataset manifests
 - [ ] Scheduled collectors, retries and rate-limit handling
