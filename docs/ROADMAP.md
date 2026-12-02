@@ -23,7 +23,7 @@
 - [ ] MapLibre vector map with viewport-aware loading
 - [x] Global major/medium airport reference layer from OurAirports (not live operational status)
 - [ ] Roads, rail, weather and disaster layers
-- [x] Regional live aircraft positions and selected-aircraft track view through OpenSky (coverage/quotas apply)\n- [ ] Live commercial flight schedules, airport arrivals/departures and delay status through a suitable provider
+- [x] Regional live aircraft map with plane symbols and short session trails through OpenSky (coverage/quotas apply)\n- [x] Airport-to-airport scheduled flight search integration (OAG free API key required; provider quota/coverage apply)\n- [ ] Live commercial flight schedules, airport arrivals/departures and delay status through a suitable provider
 - [ ] Maritime vessel-position and port-event connectors after provider terms/access review
 - [ ] Road traffic and rail status/connectors after provider terms/access review
 - [ ] Authorized public webcam embeds only
