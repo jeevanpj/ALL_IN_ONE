@@ -2,9 +2,9 @@
 
 **The Entire World. One Platform.**
 
-ALL IN ONE (AIO) is a unified global public-data intelligence workspace. Release 0.1 brings weather and air-quality model output, recent earthquake events, Google News RSS headline search, sports scores and fixtures, and annual economic indicators into one coherent Streamlit application.
+ALL IN ONE (AIO) is a unified global public-data intelligence workspace. Release 0.2 adds local-first SQLite persistence and collection history to the unified public-data dashboard. It includes weather and air-quality model output, recent earthquake events, Google News RSS headline search, sports scores and fixtures, and annual economic indicators.
 
-> **Scope:** This is a working public-data MVP, not yet the complete global platform vision. Aviation, maritime, public webcams, rail/road mobility, persistent warehouse, AI retrieval, knowledge graphs and forecasting models are future releases. Those features are not represented as live in this release.
+> **Scope:** This is a working public-data MVP, not yet the complete global platform vision. Aviation, maritime, public webcams, rail/road mobility, external PostgreSQL deployment, automated scheduling, AI retrieval, knowledge graphs and forecasting models are future releases. Those features are not represented as live in this release.
 
 ## Working modules
 
@@ -17,7 +17,7 @@ ALL IN ONE (AIO) is a unified global public-data intelligence workspace. Release
 | World News | Keyword search with publisher links and available thumbnails | Google News RSS | Headline metadata |
 | Sports | Match scores and listed fixtures for cricket, football, basketball and tennis | SportScore | Provider match feed |
 | World Economy | Annual GDP, population, inflation, unemployment and emissions indicators | World Bank | Historical annual statistics |
-| Sources & Status | Provider registry and freshness/usage notes | Project registry | Configuration metadata |
+| Data Storage | Local SQLite snapshots, ingestion history, dataset preview and CSV export | AIO local database | Persisted snapshots |\n| Sources & Status | Provider registry and freshness/usage notes | Project registry | Configuration metadata |
 
 ## Technology and architecture
 
@@ -28,7 +28,7 @@ ALL IN ONE (AIO) is a unified global public-data intelligence workspace. Release
 - PostgreSQL starter schema in `sql/aio_database_schema.sql` for the next persistence phase.
 - Local collector in `src/aio_live_data_collector.py` for raw JSON archives and processed CSV snapshots.
 
-The dashboard's connectors are separated into `src/aio_services.py`. It reads provider data on demand and uses Streamlit caching; it is not a continuously running data warehouse or background scheduler.
+The dashboard's connectors are separated into `src/aio_services.py`. `src/aio_storage.py` stores manually triggered snapshots in a local SQLite database and records every collection attempt. It is not a continuously running scheduler. Local SQLite persists between local runs; Streamlit Cloud filesystems can be temporary, so durable hosted storage requires an external database.
 
 ## Run locally on Windows
 
@@ -97,7 +97,7 @@ ALL_IN_ONE/
 └── tests/
 ```
 
-## Tests
+## Local data storage\n\nThe **Data Storage** page creates `data/aio_platform.db` automatically. Choose **Collect and save connected datasets** to fetch and save snapshots. The page shows ingestion runs, saved dataset previews and CSV exports. The database is excluded from Git by `.gitignore`; do not commit collected data. Set `AIO_DATABASE_PATH` to choose another local database file. The next scaling step is an externally hosted PostgreSQL database for durable cloud storage.\n\n## Tests
 
 Install development dependencies and run the adapter contract tests:
 
