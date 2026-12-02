@@ -247,7 +247,7 @@ def source_registry():
         ["GDELT DOC API","News","Indexed article metadata and source links","Provider-limited","Rate-limited / not used by search"],
         ["World Bank Indicators","Economy","Annual historical indicators","24 hours","Connected"],
         ["CARTO basemap","Maps","Basemap style","Provider-managed","Configured"],
-        ["OpenSky Network","Aviation","Live state vectors","Not connected","Planned"],
+        ["OpenSky Network","Aviation","Regional live aircraft positions; experimental tracks","60 sec cache; anonymous quota applies","Connected with coverage limits"],
         ["Maritime/AIS providers","Shipping","Vessel positions and port events","Not connected","Planned"],
         ["Authorized webcam publishers","Public media","Public embeddable streams","Not connected","Planned"],
         ["AIO Local SQLite","Data Platform","Append-only local snapshots and ingestion history","On demand","Connected"],
