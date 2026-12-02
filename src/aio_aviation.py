@@ -158,3 +158,61 @@ def search_route_flights(origin, destination, travel_date):
         return {"error": f"OAG returned HTTP {status}. Check the API key, route coverage and free-tier quota.", "flights": []}
     except (requests.RequestException, ValueError, TypeError) as exc:
         return {"error": f"Flight search could not be completed ({type(exc).__name__}).", "flights": []}
+
+
+def _oag_key(secret_name):
+    try:
+        return str(st.secrets.get(secret_name, "") or "").strip()
+    except Exception:
+        return ""
+
+def _oag_get(path, params, secret_name):
+    key = _oag_key(secret_name)
+    if not key:
+        return {"error": f"Missing {secret_name} in Streamlit Secrets.", "data": []}
+    try:
+        response = requests.get(
+            f"https://api.oag.com/{path.lstrip('/')}",
+            params=params,
+            headers={"Subscription-Key": key, "Ocp-Apim-Subscription-Key": key, "Accept": "application/json"},
+            timeout=25,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        data = payload.get("data", payload) if isinstance(payload, dict) else payload
+        if isinstance(data, dict):
+            for candidate in ("connections", "locations", "carriers", "equipment", "items", "results"):
+                if isinstance(data.get(candidate), list):
+                    data = data[candidate]
+                    break
+            else:
+                data = [data]
+        return {"data": data if isinstance(data, list) else [], "paging": payload.get("paging", {}) if isinstance(payload, dict) else {}, "retrieved_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"), "error": None}
+    except requests.HTTPError as exc:
+        status = exc.response.status_code if exc.response is not None else "unknown"
+        return {"error": f"OAG returned HTTP {status}. Verify product subscription, key and query parameters.", "data": []}
+    except (requests.RequestException, ValueError, TypeError) as exc:
+        return {"error": f"OAG request failed ({type(exc).__name__}).", "data": []}
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def search_connections(origin, destination, travel_date):
+    """Search OAG's weekly refreshed single-connection dataset."""
+    origin = str(origin or "").strip().upper()
+    destination = str(destination or "").strip().upper()
+    if len(origin) != 3 or len(destination) != 3 or origin == destination:
+        return {"error": "Enter different three-letter IATA airport codes.", "data": []}
+    return _oag_get("connections", {"DepartureAirport": origin, "ArrivalAirport": destination, "DepartureDate": travel_date.strftime("%Y-%m-%d"), "Limit": 10}, "OAG_CONNECTIONS_SUBSCRIPTION_KEY")
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def search_master_data(kind, term, code_type="IATA"):
+    """Look up OAG master reference records; one record per free-tier call."""
+    paths = {"Airports": ("locations", "AirportCode"), "Airlines": ("carriers", "CarrierCode"), "Aircraft": ("equipment", "AircraftCode")}
+    if kind not in paths:
+        return {"error": "Choose Airports, Airlines or Aircraft.", "data": []}
+    path, parameter = paths[kind]
+    params = {"Limit": 1}
+    if term:
+        params[parameter] = str(term).strip().upper() if kind != "Airlines" else str(term).strip()
+    if kind in ("Airports", "Airlines", "Aircraft"):
+        params["CodeType"] = code_type
+    return _oag_get(path, params, "OAG_MASTER_DATA_SUBSCRIPTION_KEY")
