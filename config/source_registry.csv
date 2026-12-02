@@ -8,5 +8,6 @@ SRC006,CARTO,Mapping,Basemap style,https://basemaps.cartocdn.com/gl/dark-matter-
 SRC007,OpenSky Network,Transport,Aviation state vectors,https://opensky-network.org/,Provider dependent,Not connected,Planned
 SRC008,Public webcam providers,Media,Authorized public webcam embeds,Provider dependent,Provider dependent,Not connected,Planned
 SRC009,SportScore,Sports,Cricket football basketball tennis match scores and fixtures,https://sportscore.com/api/widget/matches/,None,60,Connected in MVP
-SRC010,AIO Local SQLite,Data Platform,Append-only local snapshots and ingestion history,data/aio_platform.db,Local file,On demand,Connected in MVP\n
+SRC010,AIO Local SQLite,Data Platform,Append-only local snapshots and ingestion history,data/aio_platform.db,Local file,On demand,Connected in MVP
+
 SRC011,OurAirports,Transport,Major and medium airports with scheduled-service reference data,https://davidmegginson.github.io/ourairports-data/airports.csv,None,86400,Connected reference data
