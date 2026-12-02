@@ -4,7 +4,7 @@
 
 ALL IN ONE (AIO) is a unified global public-data intelligence workspace. Release 0.2 adds local-first SQLite persistence and collection history to the unified public-data dashboard. It includes weather and air-quality model output, recent earthquake events, Google News RSS headline search, sports scores and fixtures, and annual economic indicators.
 
-> **Scope:** This is a working public-data MVP, not yet the complete global platform vision. Aviation, maritime, public webcams, rail/road mobility, external PostgreSQL deployment, automated scheduling, AI retrieval, knowledge graphs and forecasting models are future releases. Those features are not represented as live in this release.
+> **Scope:** This is a working public-data MVP, not yet the complete global platform vision. The Transport workspace now includes regional live aircraft positions and selected-aircraft tracking through OpenSky. Live commercial airport arrival/departure boards, road traffic, maritime AIS, rail running status, public webcams, external PostgreSQL, AI retrieval, knowledge graphs and forecasting models remain future integrations.
 
 ## Working modules
 
@@ -28,7 +28,7 @@ ALL IN ONE (AIO) is a unified global public-data intelligence workspace. Release
 - PostgreSQL starter schema in `sql/aio_database_schema.sql` for the next persistence phase.
 - Local collector in `src/aio_live_data_collector.py` for raw JSON archives and processed CSV snapshots.
 
-The dashboard's connectors are separated into `src/aio_services.py`. `src/aio_storage.py` stores manually triggered snapshots in a local SQLite database and records every collection attempt. It is not a continuously running scheduler. Local SQLite persists between local runs; Streamlit Cloud filesystems can be temporary, so durable hosted storage requires an external database.
+The dashboard's general connectors are separated into `src/aio_services.py`; aviation-specific OpenSky functions live in `src/aio_aviation.py`. `src/aio_storage.py` stores manually triggered snapshots in a local SQLite database and records every collection attempt. It is not a continuously running scheduler. Local SQLite persists between local runs; Streamlit Cloud filesystems can be temporary, so durable hosted storage requires an external database.
 
 ## Run locally on Windows
 
@@ -72,7 +72,7 @@ GitHub repository hosting does not automatically create a live dashboard URL; a 
 - **Google News RSS:** headline search and publisher links. Google News RSS is intended for personal, non-commercial use; review applicable terms before commercial use. AIO does not reproduce full articles.
 - **SportScore:** [Sports API](https://sportscore.com/developers/) for cricket, football, basketball and tennis match listings and scores. The provider requires visible dofollow attribution, states approximately 10,000 requests per 24 hours per IP and 60-second edge caching; match coverage varies by competition.
 - **World Bank:** [Indicators API](https://datahelpdesk.worldbank.org/knowledgebase/topics/125589-developer-information). Values are annual and may be published with a reporting delay.
-- **Basemap:** CARTO-hosted style. Review the provider's current tile/style usage terms before scaling; do not assume unlimited free map tile access.
+- **OpenSky Network:** [official REST API](https://openskynetwork.github.io/opensky-api/rest.html) provides ADS-B/Mode S-derived aircraft state vectors and an experimental track endpoint. Anonymous access has daily credit limits; AIO requests bounded regions and caches results. Coverage depends on receiver visibility. OpenSky explicitly does not provide commercial schedules, delays or equivalent airport-board data. Its airport arrivals/departures endpoints are batch-updated and historical, not live.\n- **OurAirports:** airport reference information only; not operational status.\n- **Basemap:** CARTO-hosted style. Review the provider's current tile/style usage terms before scaling; do not assume unlimited free map tile access.
 
 Cache durations reduce duplicate requests (weather 15 minutes, earthquakes 2 minutes, news 10 minutes, sports 1 minute, air quality 30 minutes, World Bank 24 hours). Cache TTL is not a promise of provider freshness or uptime.
 
