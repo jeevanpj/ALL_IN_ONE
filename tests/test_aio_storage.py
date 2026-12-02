@@ -1,0 +1,45 @@
+"""Tests for the AIO local-first persistence layer."""
+import json
+from pathlib import Path
+
+from src import aio_storage as storage
+
+
+def test_initialize_database_and_empty_summary(tmp_path, monkeypatch):
+    monkeypatch.setenv("AIO_DATABASE_PATH", str(tmp_path / "aio_test.db"))
+    storage.initialize_database()
+    summary = storage.storage_summary()
+    assert summary == {"runs": 0, "records": 0, "datasets": 0}
+
+
+def test_save_dataset_records_and_run_history(tmp_path, monkeypatch):
+    monkeypatch.setenv("AIO_DATABASE_PATH", str(tmp_path / "aio_test.db"))
+    result = storage.save_dataset(
+        "earthquakes_day",
+        "USGS",
+        [{"event_id": "usgs-test-1", "magnitude": 3.4, "place": "Test location"}],
+        "https://earthquake.usgs.gov/",
+        "OBSERVED_EVENT",
+    )
+    assert result["run_status"] == "SUCCESS"
+    assert result["records_saved"] == 1
+    assert storage.storage_summary() == {"runs": 1, "records": 1, "datasets": 1}
+    saved = storage.read_saved_records("earthquakes_day")
+    assert saved[0]["payload"]["event_id"] == "usgs-test-1"
+    assert saved[0]["source_name"] == "USGS"
+    assert storage.recent_runs()[0]["run_id"] == result["run_id"]
+
+
+def test_empty_dataset_is_logged(tmp_path, monkeypatch):
+    monkeypatch.setenv("AIO_DATABASE_PATH", str(tmp_path / "aio_test.db"))
+    result = storage.save_dataset("news", "Google News RSS", [])
+    assert result["run_status"] == "EMPTY"
+    assert result["records_saved"] == 0
+    assert storage.recent_runs()[0]["run_status"] == "EMPTY"
+
+
+def test_payload_is_stored_as_valid_json(tmp_path, monkeypatch):
+    monkeypatch.setenv("AIO_DATABASE_PATH", str(tmp_path / "aio_test.db"))
+    storage.save_dataset("sample", "test", [{"value": 12}])
+    records = storage.read_saved_records("sample")
+    assert json.loads(json.dumps(records[0]["payload"]))["value"] == 12
