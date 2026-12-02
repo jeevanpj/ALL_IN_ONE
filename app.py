@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 import pydeck as pdk
 from datetime import datetime, timezone
-from src.aio_services import CITY_CATALOG, get_weather, get_earthquakes, get_news, get_world_bank_indicator, get_air_quality, source_registry
+from src.aio_services import CITY_CATALOG, get_weather, get_earthquakes, get_news, get_world_bank_indicator, get_air_quality, source_registry, SPORTS, get_sports_matches
 
 st.set_page_config(page_title="ALL IN ONE | Global Intelligence", page_icon="🌐", layout="wide")
 
@@ -53,7 +53,7 @@ with st.sidebar:
     st.markdown('<div class="aio-brand">ALL IN <span>ONE</span></div>',unsafe_allow_html=True)
     st.caption("THE ENTIRE WORLD. ONE PLATFORM.")
     st.markdown("---")
-    page=st.radio("WORKSPACE",["World News","Command Center","Global Map","Weather & Air","Earthquakes","World Economy","Sources & Status","About AIO"])
+    page=st.radio("WORKSPACE",["World News","Sports","Command Center","Global Map","Weather & Air","Earthquakes","World Economy","Sources & Status","About AIO"])
     st.markdown("---")
     st.caption("DATA PRINCIPLES")
     st.caption("• Public and permitted sources")
@@ -186,6 +186,52 @@ elif page=="World News":
         diagnostic=st.session_state.get("aio_news_diagnostic","")
         if diagnostic: st.error(diagnostic)
         st.caption("Try a narrower topic or retry later. AIO will not insert sample headlines into a live news feed.")
+
+elif page=="Sports":
+    header("GLOBAL SPORTS / LIVE SCOREBOARD","Sports across the world.","Follow match scores, recent results and listed fixtures across cricket, football, basketball and tennis. Availability and match coverage depend on the sports data provider.")
+    sport_label=st.selectbox("Choose a sport",list(SPORTS))
+    sport=SPORTS[sport_label]
+    limit=st.select_slider("Matches to display",options=[10,20,30,40,50],value=30)
+    with st.spinner(f"Loading {sport_label.lower()} matches..."):
+        matches=get_sports_matches(sport,limit)
+    if matches:
+        live=[m for m in matches if str(m.get("status","")).lower() in {"live","inplay","in_play"}]
+        upcoming=[m for m in matches if str(m.get("status","")).lower() in {"notstarted","scheduled","upcoming"}]
+        finished=[m for m in matches if str(m.get("status","")).lower() in {"finished","ft","ended"}]
+        c1,c2,c3=st.columns(3)
+        with c1: st.metric("Live",len(live))
+        with c2: st.metric("Upcoming",len(upcoming))
+        with c3: st.metric("Finished",len(finished))
+        status_filter=st.selectbox("Filter matches",["All matches","Live","Upcoming","Finished"])
+        if status_filter=="Live": visible=live
+        elif status_filter=="Upcoming": visible=upcoming
+        elif status_filter=="Finished": visible=finished
+        else: visible=matches
+        if visible:
+            for match in visible:
+                with st.container(border=True):
+                    top1,top2=st.columns([3,1])
+                    with top1: st.caption(f"{match['competition']} · {match.get('country') or sport_label}")
+                    with top2: st.markdown(f"**{match['status_text']}**")
+                    home_col,score_col,away_col=st.columns([2,1,2],vertical_alignment="center")
+                    with home_col:
+                        if match.get("home_logo"): st.image(match["home_logo"],width=52)
+                        st.markdown(f"**{match['home']}**")
+                    with score_col:
+                        st.markdown(f"<div style='text-align:center;font-size:1.25rem;font-weight:800'>{match['home_score']}<br><span style='color:#91a5ba;font-size:.8rem'>VS</span><br>{match['away_score']}</div>",unsafe_allow_html=True)
+                    with away_col:
+                        if match.get("away_logo"): st.image(match["away_logo"],width=52)
+                        st.markdown(f"**{match['away']}**")
+                    st.caption(f"Source match time: {match.get('time') or 'Not supplied'} · Retrieved: {match.get('retrieved_at')}")
+                    st.link_button("Match details at SportScore",match["url"])
+        else:
+            st.info("No matches in this status group for the selected sport.")
+        st.caption(f"Provider data updated: {matches[0].get('provider_updated_at') or 'not supplied'}")
+        st.markdown('<a href="https://sportscore.com/" rel="dofollow" target="_blank" style="display:inline-flex;align-items:center;padding:7px 11px;background:#ffffff;color:#0a1e3d;border-radius:6px;text-decoration:none;font-weight:700">Powered by SportScore</a>',unsafe_allow_html=True)
+        st.download_button("Download match data CSV",pd.DataFrame(matches).to_csv(index=False).encode(),"aio_sports_matches.csv","text/csv")
+    else:
+        st.warning("The sports provider did not return match data. Try again later or choose another sport.")
+        st.markdown('[Open SportScore directly](https://sportscore.com/)')
 
 elif page=="World Economy":
     header("ECONOMY / DEVELOPMENT INDICATORS","Long-run world indicators.","Explore annual World Bank statistics. These are historical series, not live market prices or intraday financial feeds.")
