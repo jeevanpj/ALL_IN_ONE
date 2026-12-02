@@ -3,7 +3,7 @@ import pandas as pd
 import pydeck as pdk
 from datetime import datetime, timezone
 from src.aio_services import CITY_CATALOG, get_weather, get_earthquakes, get_news, get_world_bank_indicator, get_air_quality, source_registry, SPORTS, get_sports_matches, get_airports
-from src.aio_aviation import REGIONS, get_live_aircraft, get_live_aircraft_track
+from src.aio_aviation import REGIONS, get_live_aircraft, get_live_aircraft_track, search_route_flights
 from src import aio_storage
 
 st.set_page_config(page_title="ALL IN ONE | Global Intelligence", page_icon="🌐", layout="wide")
@@ -99,7 +99,7 @@ elif page=="Transport":
     st.markdown("---")
     if transport_mode=="By Air":
         st.markdown("### Aviation")
-        air_tab=st.radio("AIR DATA",["Airports","Live flight tracker","Arrivals & departures"],horizontal=True,key="aio_air_tab")
+        air_tab=st.radio("AIR DATA",["Airports","Live flight tracker","Find flights","Arrivals & departures"],horizontal=True,key="aio_air_tab")
         if air_tab=="Airports":
             airports=get_airports()
             if not airports.empty:
@@ -207,6 +207,36 @@ elif page=="Transport":
                 })
                 st.dataframe(visible.head(250),use_container_width=True,hide_index=True)
                 st.caption(f"Source: OpenSky Network · Retrieved {aircraft.attrs.get('retrieved_at')} · API credits and coverage limits apply.")
+        elif air_tab=="Find flights":
+            st.markdown("#### Find upcoming flights")
+            st.write("Search scheduled services between two airports. Enter the three-letter IATA codes, for example BOM to BLR.")
+            with st.form("aio_route_flight_search"):
+                left,right=st.columns(2)
+                with left:
+                    origin_code=st.text_input("From airport (IATA)",value="BOM",max_chars=3).strip().upper()
+                with right:
+                    destination_code=st.text_input("To airport (IATA)",value="BLR",max_chars=3).strip().upper()
+                travel_date=st.date_input("Departure date",value=datetime.now().date())
+                route_submitted=st.form_submit_button("Search flights")
+            if route_submitted:
+                with st.spinner("Searching flight schedules..."):
+                    route_result=search_route_flights(origin_code,destination_code,travel_date)
+                if route_result.get("error"):
+                    st.info(route_result["error"])
+                    if route_result.get("setup_url"):
+                        st.markdown(f"[Get a free OAG developer API key]({route_result['setup_url']})")
+                flights=route_result.get("flights",[])
+                if flights:
+                    st.success(f"{len(flights)} scheduled flight result(s) returned.")
+                    st.caption(f"{route_result.get('provider')} · Retrieved {route_result.get('retrieved_at')} · Free tier returns up to 10 results per call.")
+                    flight_table=pd.json_normalize(flights,sep="_")
+                    preferred=[col for col in flight_table.columns if any(term in col.lower() for term in [
+                        "flight", "airline", "departure", "arrival", "airport", "status", "terminal", "gate", "duration"
+                    ])]
+                    st.dataframe(flight_table[preferred].head(10) if preferred else flight_table.head(10),use_container_width=True,hide_index=True)
+                elif not route_result.get("error"):
+                    st.info("No scheduled flights found for this route and date.")
+            st.caption("Schedule/status coverage depends on the provider and route. A scheduled flight is not proof that it is currently airborne. Live aircraft positions are shown in the Live flight tracker.")
         else:
             st.markdown("#### Airport arrivals and departures")
             st.info("A genuinely live arrivals/departures board is not connected yet. OpenSky's airport arrival/departure endpoints provide delayed historical flight records, not live gate, schedule, delay or landed status. AIO will not present those as live.")
