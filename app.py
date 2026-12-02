@@ -144,7 +144,7 @@ elif page=="Transport":
                 with m2: st.metric("Altitude",f"{selected['baro_altitude_m']:.0f} m" if pd.notna(selected["baro_altitude_m"]) else "—")
                 with m3: st.metric("Speed",f"{selected['velocity_ms']*3.6:.0f} km/h" if pd.notna(selected["velocity_ms"]) else "—")
                 with m4: st.metric("Heading",f"{selected['heading_deg']:.0f}°" if pd.notna(selected["heading_deg"]) else "—")
-                st.write(f"**Origin country:** {selected['origin_country']}  ·  **Last contact:** {selected['last_contact_utc'] or 'Unavailable'}  ·  **On ground:** {'Yes' if selected['on_ground'] else 'No'}")
+                st.write(f"**Origin country:** {selected['origin_country']}  ·  **Last contact:** {selected['last_contact_utc'] or 'Unavailable'}  ·  **On ground:** {('Yes' if selected['on_ground'] else 'No') if pd.notna(selected['on_ground']) else 'Unknown'}")
                 st.write(f"**Current reported position:** {selected['latitude']:.5f}, {selected['longitude']:.5f}")
                 show_track=st.button("Show this aircraft's flight path",key="aio_show_flight_track")
                 if show_track:
