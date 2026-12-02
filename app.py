@@ -112,12 +112,18 @@ elif page=="Global Map":
     if show_airports:
         airports=get_airports()
         if not airports.empty:
-            st.markdown(f'<span class="chip">{len(airports):,} AIRPORT REFERENCE POINTS</span>',unsafe_allow_html=True)
-            airport_view=airports.rename(columns={"latitude_deg":"latitude","longitude_deg":"longitude"})
-            map_points(airport_view,"latitude","longitude","{name}\n{municipality}, {iso_country}\nIATA: {iata_code} · ICAO: {icao_code}",[92,174,255,175],9000)
+            airport_region=st.selectbox("Airport region",["Worldwide","India only"],key="aio_airport_region")
+            if airport_region=="India only":
+                airports=airports[airports["iso_country"].astype(str).str.upper()=="IN"].copy()
+            st.markdown(f'<span class="chip">{len(airports):,} AIRPORT REFERENCE POINTS · {airport_region.upper()}</span>',unsafe_allow_html=True)
+            if not airports.empty:
+                airport_view=airports.rename(columns={"latitude_deg":"latitude","longitude_deg":"longitude"})
+                map_points(airport_view,"latitude","longitude","{name}\\n{municipality}, {iso_country}\\nIATA: {iata_code} · ICAO: {icao_code}",[92,174,255,175],9000)
+                st.dataframe(airports[["name","municipality","iso_country","iata_code","icao_code","type"]].head(100),use_container_width=True,hide_index=True)
+                st.caption("Showing the first 100 airport rows in the table; all filtered airport locations are included in the map.")
+            else:
+                st.info("No airports matched this region in the current reference dataset.")
             st.caption(f"OurAirports public-domain data · Retrieved: {airports.attrs.get('retrieved_at','timestamp unavailable')} · {airports.attrs.get('source_url','')}")
-            st.dataframe(airports[["name","municipality","iso_country","iata_code","icao_code","type"]].head(100),use_container_width=True,hide_index=True)
-            st.caption("Showing the first 100 airport rows in the table; all filtered airport locations are included in the map.")
         else:
             st.warning("OurAirports data could not be retrieved. Try again later.")
     st.markdown("#### Configured city reference points")
