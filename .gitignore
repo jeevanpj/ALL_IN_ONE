@@ -17,3 +17,8 @@ reports/*
 !reports/.gitkeep
 .DS_Store
 Thumbs.db
+
+# Local SQLite databases (never commit collected datasets)
+data/*.db
+data/*.sqlite
+data/*.sqlite3
