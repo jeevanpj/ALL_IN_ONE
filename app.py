@@ -125,6 +125,8 @@ elif page=="Transport":
             st.caption("Aircraft transmitting ADS-B/Mode S data to OpenSky in the selected region. Coverage varies; aircraft outside receiver coverage or without a usable position will not appear.")
             region=st.selectbox("Airspace region",list(REGIONS),index=0,key="aio_flight_region")
             refresh=st.button("Refresh aircraft positions",key="aio_flight_refresh")
+            if refresh:
+                get_live_aircraft.clear()
             aircraft=get_live_aircraft(region)
             if aircraft.empty:
                 st.warning(aircraft.attrs.get("error","No aircraft positions returned for this region."))
