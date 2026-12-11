@@ -59,3 +59,26 @@ def test_data_quality_report_flags_empty_and_duplicate_keys(tmp_path, monkeypatc
     assert report[0]["missing_source_urls"] == 3
     assert report[0]["quality_status"] == "CHECK"
 
+
+
+def test_search_saved_records_finds_payload_and_respects_dataset_filter(tmp_path, monkeypatch):
+    monkeypatch.setenv("AIO_DATABASE_PATH", str(tmp_path / "aio_test.db"))
+    storage.save_dataset(
+        "world_news", "Google News RSS",
+        [{"title": "India launches a new space mission", "country": "India"}],
+        "https://news.google.com/", "HEADLINE_METADATA",
+    )
+    storage.save_dataset(
+        "earthquakes_day", "USGS ComCat",
+        [{"event_id": "eq-1", "place": "Near Bengaluru"}],
+        "https://earthquake.usgs.gov/", "OBSERVED_EVENT",
+    )
+
+    all_matches = storage.search_saved_records("India")
+    assert len(all_matches) == 1
+    assert all_matches[0]["dataset_id"] == "world_news"
+    assert all_matches[0]["payload"]["country"] == "India"
+
+    filtered = storage.search_saved_records("India", dataset_id="earthquakes_day")
+    assert filtered == []
+    assert storage.search_saved_records("   ") == []
