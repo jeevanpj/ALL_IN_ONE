@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from src.aio_services import CITY_CATALOG, get_weather, get_earthquakes, get_news, get_world_bank_indicator, get_air_quality, source_registry, SPORTS, get_sports_matches, get_airports, get_disaster_alerts, get_road_route, get_nearby_rail_stations, get_railradar_station_directory, get_railradar_trains_between, get_railradar_live_train
 from src.aio_aviation import REGIONS, get_live_aircraft, get_live_aircraft_track, get_airport_activity, search_route_flights, search_connections, search_master_data
 from src import aio_storage
+from src.aio_maritime import get_world_ports, get_live_vessels_near_port, great_circle_distance_km, great_circle_path
 
 st.set_page_config(page_title="ALL IN ONE | Global Intelligence", page_icon="🌐", layout="wide")
 
@@ -521,8 +522,159 @@ elif page=="Transport":
         st.caption("Routing profiles: car, bicycle and walking. Motorcycle uses a car-road approximation. Public routing and geocoding usage limits apply; this is not a live-traffic navigation service.")
 
     elif transport_mode=="By Water":
-        st.markdown("### Maritime intelligence")
-        st.info("Ports and vessel tracking are not connected yet. Live vessel positions require a permitted AIS data source.")
+        st.markdown("### Port-to-port maritime planner")
+        st.caption("Choose two ports to view their sea-distance reference, map route and nearby live AIS vessel reports.")
+
+        ports = get_world_ports()
+        if ports.empty:
+            st.error(ports.attrs.get("error", "The worldwide port directory is temporarily unavailable."))
+        else:
+            port_options = ports.drop_duplicates(subset=["label"]).copy()
+            port_labels = port_options["label"].tolist()
+            port_lookup = {row["label"]: row for _, row in port_options.iterrows()}
+            default_from = next((i for i, label in enumerate(port_labels) if "Mumbai" in label), 0)
+            default_to = next((i for i, label in enumerate(port_labels) if "Singapore" in label), min(1, len(port_labels)-1))
+
+            with st.container(border=True):
+                port_from_col, port_to_col = st.columns(2, gap="large")
+                with port_from_col:
+                    origin_port_label = st.selectbox(
+                        "FROM PORT", port_labels, index=default_from,
+                        key="aio_water_from", help="Type a port name or country to filter."
+                    )
+                with port_to_col:
+                    destination_port_label = st.selectbox(
+                        "TO PORT", port_labels, index=default_to,
+                        key="aio_water_to", help="Type a port name or country to filter."
+                    )
+                water_search = st.button(
+                    "Explore sea route", key="aio_water_search",
+                    type="primary", use_container_width=True
+                )
+
+            if water_search:
+                origin_port = port_lookup[origin_port_label]
+                destination_port = port_lookup[destination_port_label]
+                st.session_state.pop("aio_water_route", None)
+                if origin_port_label == destination_port_label:
+                    st.warning("Choose two different ports.")
+                else:
+                    origin_lat, origin_lon = float(origin_port["LATITUDE"]), float(origin_port["LONGITUDE"])
+                    destination_lat, destination_lon = float(destination_port["LATITUDE"]), float(destination_port["LONGITUDE"])
+                    distance_km = great_circle_distance_km(origin_lat, origin_lon, destination_lat, destination_lon)
+                    with st.spinner("Loading AIS reports around both ports..."):
+                        origin_vessels = get_live_vessels_near_port(origin_lat, origin_lon, 100)
+                        destination_vessels = get_live_vessels_near_port(destination_lat, destination_lon, 100)
+                    st.session_state["aio_water_route"] = {
+                        "origin": {
+                            "label": origin_port_label, "name": origin_port["PORT_NAME"],
+                            "country": origin_port["COUNTRY"], "latitude": origin_lat, "longitude": origin_lon,
+                            "harbor_size": origin_port.get("HARBORSIZE"), "harbor_type": origin_port.get("HARBORTYPE"),
+                        },
+                        "destination": {
+                            "label": destination_port_label, "name": destination_port["PORT_NAME"],
+                            "country": destination_port["COUNTRY"], "latitude": destination_lat, "longitude": destination_lon,
+                            "harbor_size": destination_port.get("HARBORSIZE"), "harbor_type": destination_port.get("HARBORTYPE"),
+                        },
+                        "distance_km": distance_km,
+                        "path": great_circle_path(origin_lat, origin_lon, destination_lat, destination_lon),
+                        "origin_vessels": origin_vessels,
+                        "destination_vessels": destination_vessels,
+                    }
+
+            water_route = st.session_state.get("aio_water_route")
+            if water_route:
+                st.markdown("---")
+                origin = water_route["origin"]
+                destination = water_route["destination"]
+                st.markdown(f"#### {origin['label']} → {destination['label']}")
+                distance_km = water_route["distance_km"]
+                origin_vessels = water_route["origin_vessels"]
+                destination_vessels = water_route["destination_vessels"]
+                all_vessels = []
+                for port_name, result in [("Near origin", origin_vessels), ("Near destination", destination_vessels)]:
+                    for vessel in result.get("vessels", []):
+                        vessel = dict(vessel)
+                        vessel["near_port"] = port_name
+                        all_vessels.append(vessel)
+                if all_vessels:
+                    vessel_frame = pd.DataFrame(all_vessels)
+                    if "mmsi" in vessel_frame.columns:
+                        vessel_frame = vessel_frame.drop_duplicates(subset=["mmsi"], keep="first")
+                else:
+                    vessel_frame = pd.DataFrame(columns=[
+                        "mmsi", "imo", "name", "vessel_type", "latitude", "longitude",
+                        "speed_knots", "course_deg", "destination", "timestamp", "near_port"
+                    ])
+
+                water_metrics = st.columns(4)
+                with water_metrics[0]:
+                    st.metric("SEA DISTANCE", f"{distance_km:,.0f} km")
+                with water_metrics[1]:
+                    st.metric("NAUTICAL MILES", f"{distance_km / 1.852:,.0f} nm")
+                with water_metrics[2]:
+                    st.metric("VESSELS NEAR ORIGIN", f"{len(origin_vessels.get('vessels', [])):,}")
+                with water_metrics[3]:
+                    st.metric("VESSELS NEAR DESTINATION", f"{len(destination_vessels.get('vessels', [])):,}")
+
+                port_points = [
+                    {"name": origin["name"], "country": origin["country"], "longitude": origin["longitude"], "latitude": origin["latitude"], "point_type": "Origin port"},
+                    {"name": destination["name"], "country": destination["country"], "longitude": destination["longitude"], "latitude": destination["latitude"], "point_type": "Destination port"},
+                ]
+                layers = [
+                    pdk.Layer(
+                        "PathLayer", data=[{"path": water_route["path"]}],
+                        get_path="path", get_color=[102, 230, 178, 225],
+                        get_width=4, width_min_pixels=3,
+                    ),
+                    pdk.Layer(
+                        "ScatterplotLayer", data=port_points,
+                        get_position="[longitude, latitude]", get_fill_color=[255, 174, 92, 245],
+                        get_radius=12000, radius_min_pixels=7, radius_max_pixels=15,
+                        pickable=True, auto_highlight=True,
+                    ),
+                ]
+                if not vessel_frame.empty:
+                    layers.append(pdk.Layer(
+                        "ScatterplotLayer", data=vessel_frame,
+                        get_position="[longitude, latitude]", get_fill_color=[92, 174, 255, 220],
+                        get_radius=5000, radius_min_pixels=4, radius_max_pixels=10,
+                        pickable=True, auto_highlight=True,
+                    ))
+                route_view = pdk.ViewState(
+                    latitude=(origin["latitude"] + destination["latitude"]) / 2,
+                    longitude=(origin["longitude"] + destination["longitude"]) / 2,
+                    zoom=2.4, pitch=0,
+                )
+                st.pydeck_chart(pdk.Deck(
+                    layers=layers, initial_view_state=route_view,
+                    map_style="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+                    tooltip={"text": "{name} · {point_type}"},
+                ), use_container_width=True)
+                st.caption("Blue points are vessels with recent AIS reports within 100 km of either selected port. The green line is the great-circle distance reference, not a navigable shipping lane.")
+
+                if not vessel_frame.empty:
+                    st.markdown("##### Nearby live vessel reports")
+                    display_vessels = vessel_frame.rename(columns={
+                        "mmsi": "MMSI", "imo": "IMO", "name": "Vessel",
+                        "vessel_type": "Type", "speed_knots": "Speed (knots)",
+                        "course_deg": "Course (°)", "destination": "AIS destination",
+                        "timestamp": "Last AIS report", "near_port": "Coverage area",
+                    })
+                    display_columns = [column for column in [
+                        "Vessel", "Type", "MMSI", "IMO", "AIS destination",
+                        "Speed (knots)", "Course (°)", "Last AIS report", "Coverage area"
+                    ] if column in display_vessels.columns]
+                    st.dataframe(display_vessels[display_columns], use_container_width=True, hide_index=True)
+                else:
+                    errors = [result.get("error") for result in [origin_vessels, destination_vessels] if result.get("error")]
+                    if errors:
+                        st.warning(" · ".join(errors))
+                    else:
+                        st.info("No AIS vessels were reported within 100 km of these ports at the time of the query.")
+
+                st.caption(f"Port directory: NGA World Port Index · Loaded {ports.attrs.get('retrieved_at', 'timestamp unavailable')}. Vessel reports: Facha.dev public AIS API · Results are receiver-coverage dependent.")
+                st.caption("AIO does not infer ship departure/arrival times or voyage duration. AIS destinations are crew-entered and may be blank or stale. The displayed sea distance is not a navigational route.")
 
     else:
         st.markdown("### Live trains between stations")
