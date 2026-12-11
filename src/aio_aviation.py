@@ -192,7 +192,7 @@ def search_route_flights(origin, destination, travel_date):
     }
     try:
         response = requests.get(
-            "https://api.oag.com/flight-instances", params=params,
+            "https://api.oag.com/flight-instances/", params=params,
             headers={"Subscription-Key": api_key, "Accept": "application/json"},
             timeout=25,
         )
