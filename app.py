@@ -256,7 +256,7 @@ elif page=="Transport":
                 if not flight_items:
                     st.info("No flights were returned for this route and date. Try another date.")
                 else:
-                    def flight_text(value, preferred=("local", "time", "value", "utc", "name", "code", "iata", "icao", "state")):
+                    def flight_text(value, preferred=("local", "time", "date", "value", "utc", "name", "code", "iata", "icao", "state")):
                         if isinstance(value, dict):
                             for key in preferred:
                                 if key in value and value[key] not in (None, ""):
