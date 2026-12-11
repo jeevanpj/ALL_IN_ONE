@@ -12,18 +12,22 @@
 - [x] Source registry, freshness notes and CSV downloads
 
 ## Release 0.2 — Data platform
-- [ ] Sports competition filters, standings and match detail views
+- [x] Sports status and competition filters; provider-hosted match detail links
+- [ ] Competition standings and richer in-app match detail views
 - [ ] PostgreSQL persistence and migrations
-- [ ] Append-only ingestion runs and dataset manifests
+- [x] Append-only local SQLite ingestion runs and saved dataset snapshots
+- [ ] External PostgreSQL persistence, migrations and hosted dataset manifests
 - [x] Local Windows scheduled collector with bounded retries and run logging (provider-specific rate-limit backoff remains planned)
 - [x] Generic data-quality and snapshot-freshness checks (schema-specific validation remains planned)
-- [ ] Search across all AIO datasets
+- [x] Search across locally saved AIO dataset snapshots (not live provider-wide search)
 
 ## Release 0.3 — Global geospatial and transport
 - [ ] MapLibre vector map with viewport-aware loading
 - [x] Global major/medium airport reference layer from OurAirports (not live operational status)
 - [ ] Roads, rail, weather and disaster layers
-- [x] Regional live aircraft map with plane symbols and short session trails through OpenSky (coverage/quotas apply)\n- [x] Airport-to-airport scheduled flight search integration (OAG free API key required; provider quota/coverage apply)\n- [ ] Live commercial flight schedules, airport arrivals/departures and delay status through a suitable provider
+- [x] Regional live aircraft map with plane symbols and short session trails through OpenSky (coverage/quotas apply)
+- [x] Selected-aircraft trajectory view using OpenSky experimental tracks (when available)
+- [x] Previous-day airport arrivals/departures history and route lookup through OpenSky (nightly batch; not live operational status)\n- [x] Airport-to-airport scheduled flight search integration (OAG free API key required; provider quota/coverage apply)\n- [ ] Live commercial flight schedules, airport arrivals/departures and delay status through a suitable provider
 - [ ] Maritime vessel-position and port-event connectors after provider terms/access review
 - [ ] Road traffic and rail status/connectors after provider terms/access review
 - [ ] Authorized public webcam embeds only
