@@ -181,256 +181,209 @@ elif page=="Transport":
     transport_mode=st.radio("TRANSPORT MODE",["By Air","By Road","By Water","By Train"],horizontal=True,key="aio_transport_mode")
     st.markdown("---")
     if transport_mode=="By Air":
-        st.markdown("### Aviation")
-        air_tab=st.radio("AIR DATA",["Airports","Live flight tracker","Find flights","Connections","Master Data","Arrivals & departures"],horizontal=True,key="aio_air_tab")
-        if air_tab=="Airports":
-            airports=get_airports()
-            if not airports.empty:
-                airport_region=st.selectbox("Airport region",["Worldwide","India only"],key="aio_transport_airport_region")
-                if airport_region=="India only":
-                    airports=airports[airports["iso_country"].astype(str).str.upper()=="IN"].copy()
-                airport_view=airports.rename(columns={"latitude_deg":"latitude","longitude_deg":"longitude"})
-                airport_view["airport_label"]=airport_view.apply(
-                    lambda r: f"{r.get('name','Airport')} · {r.get('iata_code') or '—'} / {r.get('icao_code') or '—'}", axis=1
-                )
-                map_points(airport_view,"latitude","longitude","{name}\nIATA: {iata_code} · ICAO: {icao_code}",[92,174,255,175],9000)
-                st.dataframe(
-                    airports[["name","iata_code","icao_code","iso_country"]].rename(
-                        columns={"name":"Airport","iata_code":"IATA","icao_code":"ICAO","iso_country":"Country"}
-                    ).head(200),
-                    use_container_width=True,hide_index=True
-                )
-                st.caption(f"Airport reference data · OurAirports · Retrieved {airports.attrs.get('retrieved_at','timestamp unavailable')}. This is not an operational-status feed.")
-            else:
-                st.warning("Airport reference data is currently unavailable.")
-        elif air_tab=="Live flight tracker":
-            st.markdown("#### Live air traffic")
-            st.caption("All aircraft currently reporting usable positions to OpenSky in the selected region. Coverage depends on receiver visibility; this is not every aircraft worldwide.")
-            region=st.selectbox("Airspace region",list(REGIONS),index=0,key="aio_flight_region")
-            refresh=st.button("Refresh live air traffic",key="aio_flight_refresh")
-            if refresh:
-                get_live_aircraft.clear()
-            aircraft=get_live_aircraft(region)
-            if aircraft.empty:
-                st.warning(aircraft.attrs.get("error","No aircraft positions returned for this region."))
-            else:
-                # Keep a short in-session history so successive refreshes can draw movement trails.
-                history_key=f"aio_air_history_{region}"
-                history=st.session_state.get(history_key,[])
-                snapshot=aircraft[["icao24","callsign","longitude","latitude","heading_deg","last_contact"]].copy()
-                snapshot["captured_at"]=datetime.now(timezone.utc).isoformat(timespec="seconds")
-                history.append(snapshot.to_dict("records"))
-                history=history[-8:]
-                st.session_state[history_key]=history
+        st.markdown("### Flight route planner")
+        st.caption("Choose airports by name or code, select a travel date, and view OAG flight timings, available status and the scheduled route on the map.")
 
-                current=aircraft.copy()
-                current["plane_symbol"]="✈"
-                m1,m2,m3=st.columns(3)
-                with m1: st.metric("Aircraft visible",f"{len(current):,}")
-                with m2: st.metric("Airspace",region)
-                with m3: st.metric("Last retrieved",aircraft.attrs.get("retrieved_at","—"))
-                st.caption("Plane markers show reported heading. Trail lines are built from positions captured during your refreshes in this browser session; they are not a full historical flight route.")
-
-                # Build one short trail per aircraft from this session's successive snapshots.
-                trails=[]
-                for hex_id in current["icao24"].astype(str):
-                    coords=[]
-                    for old_snapshot in history:
-                        for point in old_snapshot:
-                            if str(point.get("icao24"))==hex_id and point.get("longitude") is not None and point.get("latitude") is not None:
-                                coord=[point["longitude"],point["latitude"]]
-                                if not coords or coord!=coords[-1]:
-                                    coords.append(coord)
-                    if len(coords)>1:
-                        trails.append({"icao24":hex_id,"path":coords})
-                layers=[]
-                if trails:
-                    layers.append(pdk.Layer(
-                        "PathLayer",data=trails,get_path="path",
-                        get_color=[255,174,92,175],get_width=2,width_min_pixels=2,
-                        pickable=True,auto_highlight=True
-                    ))
-                layers.append(pdk.Layer(
-                    "TextLayer",data=current,
-                    get_position="[longitude, latitude]",get_text="plane_symbol",
-                    get_size=18,get_angle="heading_deg",get_color=[102,230,178,255],
-                    get_alignment_baseline="center",get_pixel_offset=[0,0],
-                    size_min_pixels=12,size_max_pixels=22,pickable=True
-                ))
-                view=pdk.ViewState(
-                    latitude=float(current["latitude"].mean()),
-                    longitude=float(current["longitude"].mean()),zoom=3,pitch=0
-                )
-                st.pydeck_chart(pdk.Deck(
-                    layers=layers,initial_view_state=view,
-                    map_style="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
-                    tooltip={"text":"{callsign} · {icao24}\nAltitude: {baro_altitude_m} m"}
-                ),use_container_width=True)
-
-                flight_options={
-                    f"{row.callsign} · {row.icao24}": row.icao24
-                    for row in current.itertuples(index=False)
-                }
-                selected_label=st.selectbox("Select a plane to inspect",list(flight_options),key="aio_selected_flight")
-                selected_icao=flight_options[selected_label]
-                selected=current[current["icao24"]==selected_icao].iloc[0]
-                m1,m2,m3,m4=st.columns(4)
-                with m1: st.metric("Callsign",str(selected["callsign"]))
-                with m2: st.metric("Altitude",f"{selected['baro_altitude_m']:.0f} m" if pd.notna(selected["baro_altitude_m"]) else "—")
-                with m3: st.metric("Speed",f"{selected['velocity_ms']*3.6:.0f} km/h" if pd.notna(selected["velocity_ms"]) else "—")
-                with m4: st.metric("Heading",f"{selected['heading_deg']:.0f}°" if pd.notna(selected["heading_deg"]) else "—")
-                st.write(f"**Aircraft ID:** {selected_icao} · **Origin country:** {selected['origin_country']} · **Last contact:** {selected['last_contact_utc'] or 'Unavailable'}")
-                st.write(f"**Current reported position:** {selected['latitude']:.5f}, {selected['longitude']:.5f}")
-                st.markdown("#### Selected aircraft route")
-                selected_track=get_live_aircraft_track(selected_icao)
-                if selected_track:
-                    track_frame=pd.DataFrame(selected_track).dropna(subset=["latitude","longitude"])
-                    if len(track_frame)>1:
-                        track_path=track_frame[["longitude","latitude"]].values.tolist()
-                        track_layers=[
-                            pdk.Layer("PathLayer",data=[{"path":track_path}],get_path="path",
-                                      get_color=[255,174,92,220],get_width=3,width_min_pixels=3),
-                            pdk.Layer("ScatterplotLayer",data=track_frame.tail(1),
-                                      get_position="[longitude, latitude]",get_fill_color=[102,230,178,255],
-                                      get_radius=2500,radius_min_pixels=6),
-                        ]
-                        track_view=pdk.ViewState(latitude=float(track_frame["latitude"].mean()),
-                                                 longitude=float(track_frame["longitude"].mean()),zoom=4,pitch=0)
-                        st.pydeck_chart(pdk.Deck(layers=track_layers,initial_view_state=track_view,
-                                                 map_style="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"),
-                                        use_container_width=True)
-                        st.caption("OpenSky experimental trajectory for this aircraft. Track waypoints are sampled and may not show every position.")
-                    else:
-                        st.info("OpenSky returned fewer than two route points for this aircraft.")
-                else:
-                    st.info("No OpenSky trajectory is available for this aircraft right now. The map above still shows its current reported position.")
-                st.markdown("#### Aircraft currently visible")
-                visible=current[["callsign","icao24","baro_altitude_m","velocity_ms","heading_deg","last_contact_utc"]].copy()
-                visible["velocity_ms"]=pd.to_numeric(visible["velocity_ms"],errors="coerce")*3.6
-                visible=visible.rename(columns={
-                    "callsign":"Callsign","icao24":"Aircraft ID","baro_altitude_m":"Altitude (m)",
-                    "velocity_ms":"Speed (km/h)","heading_deg":"Heading (°)","last_contact_utc":"Last contact (UTC)"
-                })
-                st.dataframe(visible.head(250),use_container_width=True,hide_index=True)
-                st.caption(f"Source: OpenSky Network · Retrieved {aircraft.attrs.get('retrieved_at')} · API credits and coverage limits apply.")
-        elif air_tab=="Find flights":
-            st.markdown("#### Find upcoming flights")
-            st.write("Search scheduled services between two airports. Enter the three-letter IATA codes, for example BOM to BLR.")
-            with st.form("aio_route_flight_search"):
-                left,right=st.columns(2)
-                with left:
-                    origin_code=st.text_input("From airport (IATA)",value="BOM",max_chars=3).strip().upper()
-                with right:
-                    destination_code=st.text_input("To airport (IATA)",value="BLR",max_chars=3).strip().upper()
-                travel_date=st.date_input("Departure date",value=datetime.now().date())
-                route_submitted=st.form_submit_button("Search flights")
-            if route_submitted:
-                with st.spinner("Searching flight schedules..."):
-                    route_result=search_route_flights(origin_code,destination_code,travel_date)
-                if route_result.get("error"):
-                    st.info(route_result["error"])
-                    if route_result.get("setup_url"):
-                        st.markdown(f"[Get a free OAG developer API key]({route_result['setup_url']})")
-                flights=route_result.get("flights",[])
-                if flights:
-                    st.success(f"{len(flights)} scheduled flight result(s) returned.")
-                    st.caption(f"{route_result.get('provider')} · Retrieved {route_result.get('retrieved_at')} · Free tier returns up to 10 results per call.")
-                    flight_table=pd.json_normalize(flights,sep="_")
-                    preferred=[col for col in flight_table.columns if any(term in col.lower() for term in [
-                        "flight", "airline", "departure", "arrival", "airport", "status", "terminal", "gate", "duration"
-                    ])]
-                    st.dataframe(flight_table[preferred].head(10) if preferred else flight_table.head(10),use_container_width=True,hide_index=True)
-                elif not route_result.get("error"):
-                    st.info("No scheduled flights found for this route and date.")
-            st.caption("Schedule/status coverage depends on the provider and route. A scheduled flight is not proof that it is currently airborne. Live aircraft positions are shown in the Live flight tracker.")
-        elif air_tab=="Connections":
-            st.markdown("#### Connecting flight search")
-            st.caption("OAG's connection dataset is refreshed weekly. Results describe viable scheduled connections, not live availability or ticket prices.")
-            with st.form("aio_connections_search"):
-                c1,c2=st.columns(2)
-                with c1: conn_origin=st.text_input("Origin airport (IATA)",value="BOM",max_chars=3).strip().upper()
-                with c2: conn_destination=st.text_input("Destination airport (IATA)",value="LHR",max_chars=3).strip().upper()
-                conn_date=st.date_input("Journey date",value=datetime.now().date(),key="aio_conn_date")
-                conn_submit=st.form_submit_button("Find connections")
-            if conn_submit:
-                with st.spinner("Searching OAG connection data..."):
-                    conn_result=search_connections(conn_origin,conn_destination,conn_date)
-                if conn_result.get("error"):
-                    st.warning(conn_result["error"])
-                elif conn_result.get("data"):
-                    st.success(f"{len(conn_result['data'])} connection record(s) returned.")
-                    st.dataframe(pd.json_normalize(conn_result["data"],sep="_"),use_container_width=True,hide_index=True)
-                    st.caption(f"OAG Flight Info Connections · Retrieved {conn_result.get('retrieved_at')} · Weekly dataset; free-tier limits apply.")
-                else:
-                    st.info("No connection records were returned for this search.")
-        elif air_tab=="Master Data":
-            st.markdown("#### Aviation reference directory")
-            st.caption("Search OAG reference records for airport locations, airline carriers and aircraft equipment. Master Data free access is limited to one result per call.")
-            with st.form("aio_master_data_search"):
-                kind=st.selectbox("Reference type",["Airports","Airlines","Aircraft"])
-                default_term={"Airports":"BOM","Airlines":"AI","Aircraft":"320"}[kind]
-                term=st.text_input("Search code",value=default_term,help="Airport code, airline code, or aircraft type code.")
-                code_options=["IATA","ICAO"] if kind=="Airlines" else ["IATA","ICAO","FAA"]
-                code_type=st.selectbox("Code standard",code_options)
-                master_submit=st.form_submit_button("Look up reference")
-            if master_submit:
-                with st.spinner("Looking up OAG master data..."):
-                    master_result=search_master_data(kind,term,code_type)
-                if master_result.get("error"):
-                    st.warning(master_result["error"])
-                elif master_result.get("data"):
-                    st.success("Master Data record returned.")
-                    st.dataframe(pd.json_normalize(master_result["data"],sep="_"),use_container_width=True,hide_index=True)
-                    st.caption(f"OAG Master Data · Retrieved {master_result.get('retrieved_at')} · One result per free-tier call.")
-                else:
-                    st.info("No matching reference record was returned.")
+        airports = get_airports()
+        if airports.empty or "iata_code" not in airports.columns:
+            st.error("Airport directory is temporarily unavailable. Please try again later.")
         else:
-            st.markdown("#### Airport arrivals and departures")
-            st.caption("OpenSky provides previous-day airport flight records through a nightly batch. This is historical activity, not a live operational board; gate, delay and current landed status are not supplied.")
-            with st.form("aio_airport_activity_search"):
-                airport_icao=st.text_input("Airport ICAO code",value="VOBL",max_chars=4,
-                                           help="Examples: VOBL Bengaluru · VABB Mumbai · VIDP Delhi").strip().upper()
-                activity_direction=st.radio("Flight activity",["Arrivals","Departures"],horizontal=True)
-                activity_submit=st.form_submit_button("Load airport activity")
-            if activity_submit:
-                with st.spinner("Loading previous-day airport records from OpenSky..."):
-                    activity=get_airport_activity(airport_icao,"arrival" if activity_direction=="Arrivals" else "departure")
-                if activity.get("error"):
-                    st.warning(activity["error"])
-                elif activity.get("flights"):
-                    st.success(f"{len(activity['flights'])} {activity_direction.lower()} record(s) returned for {airport_icao}.")
-                    st.caption(f"UTC window: {activity['window_start_utc']} to {activity['window_end_utc']} · Retrieved {activity['retrieved_at']}")
-                    activity_df=pd.DataFrame(activity["flights"])
-                    display_cols=["callsign","icao24","departure_airport","arrival_airport","first_seen_utc","last_seen_utc"]
-                    st.dataframe(activity_df[display_cols],use_container_width=True,hide_index=True)
-                    flight_labels=[
-                        f"{row['callsign']} · {row['icao24'] or 'unknown aircraft'}"
-                        for row in activity["flights"]
-                    ]
-                    selected_activity_label=st.selectbox("Inspect a flight path",flight_labels,key="aio_airport_activity_selected")
-                    selected_activity=activity["flights"][flight_labels.index(selected_activity_label)]
-                    track_timestamp=selected_activity.get("first_seen_epoch") or selected_activity.get("last_seen_epoch") or 0
-                    historical_track=get_live_aircraft_track(selected_activity.get("icao24"),track_timestamp)
-                    if historical_track:
-                        track_frame=pd.DataFrame(historical_track).dropna(subset=["latitude","longitude"])
-                        if len(track_frame)>1:
-                            track_path=track_frame[["longitude","latitude"]].values.tolist()
-                            track_layer=pdk.Layer("PathLayer",data=[{"path":track_path}],get_path="path",
-                                                  get_color=[255,174,92,220],get_width=3,width_min_pixels=3)
-                            track_view=pdk.ViewState(latitude=float(track_frame["latitude"].mean()),
-                                                     longitude=float(track_frame["longitude"].mean()),zoom=4,pitch=0)
-                            st.pydeck_chart(pdk.Deck(layers=[track_layer],initial_view_state=track_view,
-                                                     map_style="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"),
-                                            use_container_width=True)
-                        else:
-                            st.info("A route line is unavailable for this flight.")
-                    else:
-                        st.info("OpenSky has no trajectory available for the selected historical flight.")
-                    st.download_button("Download airport activity CSV",activity_df.to_csv(index=False).encode("utf-8"),
-                                       f"{airport_icao}_{activity_direction.lower()}_history.csv","text/csv")
+            airport_options = airports.dropna(subset=["iata_code"]).copy()
+            airport_options["iata_code"] = airport_options["iata_code"].astype(str).str.upper().str.strip()
+            airport_options = airport_options[airport_options["iata_code"].str.fullmatch(r"[A-Z]{3}")]
+            airport_options = airport_options.drop_duplicates(subset=["iata_code"]).sort_values(["name", "iata_code"])
+            airport_options["label"] = airport_options.apply(
+                lambda row: f"{row['name']} · {row.get('municipality') or row.get('iso_country') or 'Airport'} ({row['iata_code']})",
+                axis=1
+            )
+            airport_labels = airport_options["label"].tolist()
+            airport_lookup = dict(zip(airport_options["label"], airport_options["iata_code"]))
+            label_by_code = dict(zip(airport_options["iata_code"], airport_options["label"]))
+            default_from = next((i for i, label in enumerate(airport_labels) if "(BOM)" in label), 0)
+            default_to = next((i for i, label in enumerate(airport_labels) if "(BLR)" in label), min(1, len(airport_labels)-1))
+
+            with st.container(border=True):
+                from_col, to_col = st.columns(2, gap="large")
+                with from_col:
+                    origin_label = st.selectbox(
+                        "FROM", airport_labels, index=default_from, key="aio_air_from",
+                        help="Type an airport name, city or IATA code to filter the list."
+                    )
+                with to_col:
+                    destination_label = st.selectbox(
+                        "TO", airport_labels, index=default_to, key="aio_air_to",
+                        help="Type an airport name, city or IATA code to filter the list."
+                    )
+                date_col, action_col = st.columns([1, 1], vertical_alignment="bottom")
+                with date_col:
+                    flight_date = st.date_input("DEPARTURE DATE", value=datetime.now().date(), key="aio_air_date")
+                with action_col:
+                    search_flights = st.button(
+                        "Search flights", key="aio_air_search", type="primary",
+                        use_container_width=True
+                    )
+
+            if search_flights:
+                origin_code = airport_lookup[origin_label]
+                destination_code = airport_lookup[destination_label]
+                st.session_state.pop("aio_air_route_result", None)
+                st.session_state.pop("aio_air_selected_result", None)
+                if origin_code == destination_code:
+                    st.warning("Choose two different airports.")
                 else:
-                    st.info("OpenSky returned no records for the previous UTC day.")
-            st.caption("A true live arrivals/departures board still requires a commercial operational-status feed. OpenSky airport records are updated in a nightly batch.")
+                    with st.spinner(f"Searching flights from {origin_code} to {destination_code}..."):
+                        result = search_route_flights(origin_code, destination_code, flight_date)
+                    if result.get("error"):
+                        st.session_state["aio_air_route_error"] = result["error"]
+                    else:
+                        st.session_state.pop("aio_air_route_error", None)
+                        st.session_state["aio_air_route_result"] = {
+                            "origin": origin_code, "destination": destination_code,
+                            "date": flight_date.isoformat(), "flights": result.get("flights", []),
+                            "provider": result.get("provider"), "retrieved_at": result.get("retrieved_at"),
+                        }
+
+            route_error = st.session_state.get("aio_air_route_error")
+            if route_error:
+                st.warning(route_error)
+            saved_air = st.session_state.get("aio_air_route_result")
+            if saved_air:
+                st.markdown("---")
+                origin_code = saved_air["origin"]
+                destination_code = saved_air["destination"]
+                st.markdown(f"#### {label_by_code.get(origin_code, origin_code)} → {label_by_code.get(destination_code, destination_code)}")
+                flight_items = saved_air.get("flights", [])
+                if not flight_items:
+                    st.info("No flights were returned for this route and date. Try another date.")
+                else:
+                    def flight_text(value, preferred=("local", "time", "value", "utc", "name", "code", "iata", "icao", "state")):
+                        if isinstance(value, dict):
+                            for key in preferred:
+                                if key in value and value[key] not in (None, ""):
+                                    return flight_text(value[key], preferred)
+                            return "—"
+                        if isinstance(value, list):
+                            return ", ".join(filter(None, [flight_text(item, preferred) for item in value])) or "—"
+                        return str(value) if value not in (None, "") else "—"
+
+                    def airport_code(value):
+                        if isinstance(value, dict):
+                            code = value.get("code")
+                            if isinstance(code, dict):
+                                return str(code.get("iata") or code.get("icao") or code.get("faa") or "")
+                            return str(value.get("iata") or value.get("station") or value.get("airport") or code or "")
+                        return str(value or "")
+
+                    summaries = []
+                    for item in flight_items:
+                        departure = item.get("departure") or {}
+                        arrival = item.get("arrival") or {}
+                        carrier = flight_text(item.get("carrier"))
+                        number = flight_text(item.get("flightNumber"))
+                        flight_id = f"{carrier} {number}".strip()
+                        dep_time = flight_text(departure.get("time"))
+                        arr_time = flight_text(arrival.get("time"))
+                        dep_date = flight_text(departure.get("date"))
+                        arr_date = flight_text(arrival.get("date"))
+                        status_node = item.get("status") or {}
+                        status_text = flight_text(status_node.get("state") if isinstance(status_node, dict) else status_node)
+                        intermediate = item.get("intermediateAirports") or []
+                        stops = []
+                        for stop in intermediate:
+                            code = airport_code(stop.get("station") or stop.get("airport") or stop) if isinstance(stop, dict) else airport_code(stop)
+                            if code:
+                                stops.append(code.upper())
+                        summaries.append({
+                            "label": f"{flight_id or 'Flight'} · {dep_time} → {arr_time}",
+                            "flight": flight_id or "—",
+                            "airline": carrier,
+                            "departure": dep_time,
+                            "departure_date": dep_date,
+                            "arrival": arr_time,
+                            "arrival_date": arr_date,
+                            "duration": flight_text(item.get("elapsedTime")),
+                            "stops": int(item.get("numberOfStops") or len(stops) or 0),
+                            "stop_codes": stops,
+                            "status": status_text,
+                            "raw": item,
+                        })
+
+                    st.success(f"{len(summaries)} flight option(s) returned for {saved_air['date']}.")
+                    st.caption(f"{saved_air.get('provider')} · Retrieved {saved_air.get('retrieved_at')} · Times are shown as supplied by OAG.")
+                    flight_labels = [item["label"] for item in summaries]
+                    selected_label = st.selectbox("FLIGHT OPTIONS", flight_labels, key="aio_air_selected_flight")
+                    selected_flight = summaries[flight_labels.index(selected_label)]
+
+                    metric_cols = st.columns(4)
+                    with metric_cols[0]:
+                        st.metric("FLIGHT", selected_flight["flight"])
+                    with metric_cols[1]:
+                        st.metric("DEPARTURE", selected_flight["departure"], selected_flight["departure_date"])
+                    with metric_cols[2]:
+                        st.metric("ARRIVAL", selected_flight["arrival"], selected_flight["arrival_date"])
+                    with metric_cols[3]:
+                        st.metric("DURATION", selected_flight["duration"])
+
+                    itinerary_codes = [origin_code] + selected_flight["stop_codes"] + [destination_code]
+                    coordinate_lookup = {
+                        str(row.iata_code).upper(): (float(row.longitude_deg), float(row.latitude_deg), str(row.name))
+                        for row in airport_options.itertuples(index=False)
+                        if pd.notna(row.longitude_deg) and pd.notna(row.latitude_deg)
+                    }
+                    route_points = []
+                    for code in itinerary_codes:
+                        if code in coordinate_lookup:
+                            lon, lat, name = coordinate_lookup[code]
+                            route_points.append({"code": code, "name": name, "longitude": lon, "latitude": lat})
+                    if len(route_points) >= 2:
+                        route_coords = [[point["longitude"], point["latitude"]] for point in route_points]
+                        path_layer = pdk.Layer(
+                            "PathLayer", data=[{"path": route_coords}], get_path="path",
+                            get_color=[102, 230, 178, 230], get_width=5, width_min_pixels=3,
+                        )
+                        airport_layer = pdk.Layer(
+                            "ScatterplotLayer", data=route_points,
+                            get_position="[longitude, latitude]", get_fill_color=[255, 174, 92, 240],
+                            get_radius=9000, radius_min_pixels=6, radius_max_pixels=13,
+                            pickable=True, auto_highlight=True,
+                        )
+                        label_layer = pdk.Layer(
+                            "TextLayer", data=route_points, get_position="[longitude, latitude]",
+                            get_text="code", get_size=15, get_color=[238, 246, 252, 255],
+                            get_pixel_offset=[0, -15], size_min_pixels=12, size_max_pixels=18,
+                        )
+                        route_view = pdk.ViewState(
+                            latitude=sum(point["latitude"] for point in route_points) / len(route_points),
+                            longitude=sum(point["longitude"] for point in route_points) / len(route_points),
+                            zoom=3.5, pitch=0,
+                        )
+                        st.markdown("##### Scheduled flight route")
+                        st.pydeck_chart(pdk.Deck(
+                            layers=[path_layer, airport_layer, label_layer],
+                            initial_view_state=route_view,
+                            map_style="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+                            tooltip={"text": "{name} · {code}"},
+                        ), use_container_width=True)
+                        st.caption("The line connects the scheduled airport stops. It is an itinerary map, not a live aircraft position or exact flight-track feed.")
+                    else:
+                        st.info("Flight timings are available, but airport coordinates for this route could not be matched to the map.")
+
+                    st.markdown("##### Itinerary")
+                    itinerary_rows = [{
+                        "Leg": index + 1,
+                        "Airport": point["name"],
+                        "Code": point["code"],
+                        "Role": "Origin" if index == 0 else ("Destination" if index == len(route_points)-1 else "Stopover"),
+                    } for index, point in enumerate(route_points)]
+                    if itinerary_rows:
+                        st.dataframe(pd.DataFrame(itinerary_rows), use_container_width=True, hide_index=True)
+                    else:
+                        st.caption(f"{origin_code} → {destination_code}")
+
+                    st.markdown("##### Flight details")
+                    st.write(f"**Airline:** {selected_flight['airline'] or 'Not supplied'}  ·  **Stops:** {selected_flight['stops']}  ·  **Status:** {selected_flight['status']}")
+                    st.caption("Flight schedule and status are only as current as the OAG response. If status is not supplied for a flight, it is shown as unavailable rather than inferred.")
+            st.caption("Airport names and coordinates: OurAirports reference dataset. Flight schedules and available operational status: OAG Flight Info API v2.")
     elif transport_mode=="By Road":
         st.markdown("### Road route planner")
         st.caption("Compare routes for different travel modes using OpenStreetMap-based routing. Route duration is a baseline estimate; live traffic, road closures, tolls and restrictions are not included.")
