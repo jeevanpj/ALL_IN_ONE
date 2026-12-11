@@ -455,6 +455,9 @@ def source_registry():
         ["Authorized webcam publishers","Public media","Public embeddable streams","Not connected","Planned"],
         ["AIO Local SQLite","Data Platform","Append-only local snapshots and ingestion history","On demand","Connected"],
         ["OurAirports","Transport","Major and medium airports with scheduled-service reference data","Daily cache","Connected reference data"],
+        ["OpenStreetMap Nominatim","Geocoding","Place-name lookup for road routes and rail station searches","1 hour cache","Connected · public-use policy applies"],
+        ["OSRM demo routing","Road transport","Driving route geometry, distance and base duration estimate","5 min cache","Connected · no live traffic; demo service limits apply"],
+        ["OpenStreetMap Overpass","Rail transport","Mapped railway stations and halts near a searched place","30 min cache","Connected · reference data only"],
     ]
 
 @st.cache_data(ttl=86400, show_spinner=False)
