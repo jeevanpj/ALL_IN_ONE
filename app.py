@@ -833,4 +833,4 @@ elif page=="About AIO":
     st.markdown("[Open the ALL IN ONE GitHub repository](https://github.com/jeevanpj/ALL_IN_ONE)")
 
 st.markdown("---")
-st.caption("ALL IN ONE · The Entire World. One Platform. | Release 0.2 local-first data platform | Availability depends on upstream providers.")
+st.caption("ALL IN ONE · The Entire World. One Platform. | Release 0.3 global intelligence workspace | Availability depends on upstream providers.")
