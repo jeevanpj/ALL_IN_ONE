@@ -511,14 +511,11 @@ elif page=="Transport":
             station_lookup = {f"{row['name']} · {row['code']}": row for row in station_rows}
             with st.container(border=True):
                 st.markdown("#### Plan your rail journey")
-                from_col, swap_col, to_col = st.columns([1, 0.22, 1], vertical_alignment="bottom")
+                from_col, to_col = st.columns(2, vertical_alignment="bottom")
                 with from_col:
                     from_label = st.selectbox("FROM STATION", station_labels, index=0,
                                                key="aio_rail_from_station",
                                                help="Type a station name or code to filter the list.")
-                with swap_col:
-                    st.markdown("<div style='height:30px'></div>", unsafe_allow_html=True)
-                    swap_rail = st.button("↔", key="aio_rail_swap", help="Swap origin and destination")
                 with to_col:
                     to_label = st.selectbox("TO STATION", station_labels,
                                              index=min(1, len(station_labels)-1),
@@ -530,16 +527,11 @@ elif page=="Transport":
                 city_wide = st.checkbox("Include other stations in both cities", value=False,
                                         help="Expands the search to nearby stations grouped by metropolitan area.")
                 rail_search = st.button("Search trains", key="aio_rail_search", type="primary", use_container_width=True)
-            if swap_rail:
-                old_from = st.session_state.get("aio_rail_from_station")
-                old_to = st.session_state.get("aio_rail_to_station")
-                if old_from and old_to:
-                    st.session_state["aio_rail_from_station"] = old_to
-                    st.session_state["aio_rail_to_station"] = old_from
-                    st.rerun()
             if rail_search:
                 origin_station = station_lookup[from_label]
                 destination_station = station_lookup[to_label]
+                st.session_state.pop("aio_rail_last_result", None)
+                st.session_state.pop("aio_rail_live_detail", None)
                 if origin_station["code"] == destination_station["code"]:
                     st.warning("Choose two different stations.")
                 else:
@@ -598,7 +590,11 @@ elif page=="Transport":
                     with live_col:
                         st.caption("Live tracking is a separate provider request and uses API quota.")
                     with track_col:
-                        track_now = st.button("Load live train status", key="aio_rail_track", use_container_width=True)
+                        if saved_rail["date"] == datetime.now().date().isoformat():
+                            track_now = st.button("Load live train status", key="aio_rail_track", use_container_width=True)
+                        else:
+                            track_now = False
+                            st.caption("Live tracking is available for today's running only. This search date is a timetable lookup.")
                     if track_now:
                         with st.spinner(f"Fetching live status for train {selected_train.get('number','')}..."):
                             live_result = get_railradar_live_train(
