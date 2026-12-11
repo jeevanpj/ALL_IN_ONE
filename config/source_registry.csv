@@ -14,5 +14,6 @@ SRC010,AIO Local SQLite,Data Platform,Append-only local snapshots and ingestion 
 SRC011,OurAirports,Transport,Major and medium airports with scheduled-service reference data,https://davidmegginson.github.io/ourairports-data/airports.csv,None,86400,Connected reference data
 SRC012,OAG Flight Info API,Transport,Route schedules and flight status,https://api.oag.com/flight-instances/,Free developer key,On demand,Optional free-tier integration
 SRC014,OpenStreetMap Nominatim,Geocoding,Place-name lookup for road routes and rail station searches,https://nominatim.openstreetmap.org/search,Public service with usage policy,3600,Connected
-SRC015,OSRM demo routing,Road transport,Driving route geometry and base duration estimate,https://router.project-osrm.org/route/v1/driving,Public demo service; no key,300,Connected without live traffic
+SRC015,OpenStreetMap routing profiles,Road transport,Car bicycle and walking route geometry and base duration estimate,https://routing.openstreetmap.de,Public service; no key,300,Connected without live traffic
 SRC016,OpenStreetMap Overpass,Rail transport,Mapped railway stations and halts near a searched place,https://overpass-api.de/api/interpreter,Public service with instance limits,1800,Connected reference data
+SRC017,RailRadar API,Rail transport,Station directory trains between stations and live train running status,https://api.railradar.in/v1,Developer API key in RAILRADAR_API_KEY secret,86400 station directory; 60 train search,Connected with provider quota and telemetry limits
