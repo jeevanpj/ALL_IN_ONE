@@ -177,7 +177,7 @@ elif page=="Command Center":
     st.caption("The dashboard only displays values returned by its providers. Data can be delayed, revised or temporarily unavailable.")
 
 elif page=="Transport":
-    header("GLOBAL MOBILITY / TRANSPORT INTELLIGENCE","Air traffic, as it moves.","Choose an airport for basic reference information, or select a live aircraft and follow its reported position.")
+    header("GLOBAL MOBILITY / TRANSPORT INTELLIGENCE","Move across the world.","Explore air, road, rail and maritime information inside one transport workspace.")
     transport_mode=st.radio("TRANSPORT MODE",["By Air","By Road","By Water","By Train"],horizontal=True,key="aio_transport_mode")
     st.markdown("---")
     if transport_mode=="By Air":
