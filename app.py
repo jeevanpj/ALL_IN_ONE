@@ -231,16 +231,24 @@ elif page=="Transport":
                 if origin_code == destination_code:
                     st.warning("Choose two different airports.")
                 else:
-                    with st.spinner(f"Searching flights from {origin_code} to {destination_code}..."):
+                    with st.spinner(f"Searching direct flights and connecting itineraries from {origin_code} to {destination_code}..."):
                         result = search_route_flights(origin_code, destination_code, flight_date)
-                    if result.get("error"):
-                        st.session_state["aio_air_route_error"] = result["error"]
+                        connection_result = search_connections(origin_code, destination_code, flight_date)
+                    direct_flights = result.get("flights", [])
+                    connection_items = connection_result.get("data", [])
+                    if not direct_flights and not connection_items:
+                        messages = [message for message in [result.get("error"), connection_result.get("error")] if message]
+                        st.session_state["aio_air_route_error"] = " · ".join(messages) if messages else "No flights or connection itineraries were returned for this route and date."
                     else:
                         st.session_state.pop("aio_air_route_error", None)
                         st.session_state["aio_air_route_result"] = {
                             "origin": origin_code, "destination": destination_code,
-                            "date": flight_date.isoformat(), "flights": result.get("flights", []),
-                            "provider": result.get("provider"), "retrieved_at": result.get("retrieved_at"),
+                            "date": flight_date.isoformat(), "flights": direct_flights,
+                            "connections": connection_items,
+                            "provider": result.get("provider") or "OAG Flight Info",
+                            "retrieved_at": result.get("retrieved_at"),
+                            "connection_error": connection_result.get("error"),
+                            "flight_error": result.get("error"),
                         }
 
             route_error = st.session_state.get("aio_air_route_error")
