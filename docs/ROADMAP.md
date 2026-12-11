@@ -6,6 +6,7 @@
 - [x] Global earthquake map and configured city map
 - [x] Open-Meteo weather and air-quality views
 - [x] USGS recent earthquake catalogue
+- [x] GDACS global multi-hazard alert workspace (earthquakes, cyclones, floods, volcanoes, droughts and wildfires)
 - [x] Google News RSS headline search with publisher links and available images
 - [x] Sports scores and fixtures for cricket, football, basketball and tennis
 - [x] India-focused dashboard for city conditions, headlines, earthquakes, economy and airport reference data
@@ -25,7 +26,7 @@
 ## Release 0.3 — Global geospatial and transport
 - [ ] MapLibre vector map with viewport-aware loading
 - [x] Global major/medium airport reference layer from OurAirports (not live operational status)
-- [ ] Roads, rail, weather and disaster layers
+- [ ] Roads, rail, weather and disaster layers (GDACS event layer is available; integrated cross-layer map remains planned)
 - [x] Regional live aircraft map with plane symbols and short session trails through OpenSky (coverage/quotas apply)
 - [x] Selected-aircraft trajectory view using OpenSky experimental tracks (when available)
 - [x] Previous-day airport arrivals/departures history and route lookup through OpenSky (nightly batch; not live operational status)\n- [x] Airport-to-airport scheduled flight search integration (OAG free API key required; provider quota/coverage apply)\n- [ ] Live commercial flight schedules, airport arrivals/departures and delay status through a suitable provider
