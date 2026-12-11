@@ -328,6 +328,7 @@ def source_registry():
         ["Open-Meteo Forecast","Weather","Forecast/current model conditions","15 min","Connected"],
         ["Open-Meteo Air Quality","Environment","Air-quality model output","30 min","Connected"],
         ["USGS ComCat","Geoscience","Recent earthquake GeoJSON events","2 min","Connected"],
+        ["GDACS","Disaster risk","Global earthquake, cyclone, flood, volcano, drought and wildfire alerts","5 min cache","Connected · provider classifications"],
         ["Google News RSS","News","Searchable headline metadata and publisher links","10 min","Connected"],
         ["SportScore","Sports","Cricket, football, basketball and tennis match scores and fixtures","60 sec provider cache","Connected"],
         ["GDELT DOC API","News","Indexed article metadata and source links","Provider-limited","Rate-limited / not used by search"],
