@@ -762,6 +762,7 @@ elif page=="About AIO":
     st.markdown("### Working in release 0.2")
     st.write("- Unified command center and global event map")
     st.write("- Multi-city weather forecasts and air-quality model values")
+    st.write("- Dedicated India dashboard with city conditions, national headlines, regional earthquakes, economic indicators and airport reference data")
     st.write("- USGS recent earthquake catalogue")
     st.write("- Google News RSS headline search with publisher links and available thumbnails")
     st.write("- World Bank annual development indicators")
