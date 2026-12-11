@@ -108,6 +108,7 @@ def save_dataset(
     data_kind: str = "PUBLIC_DATA",
 ) -> dict[str, Any]:
     """Save one provider response as an append-only snapshot and log its run."""
+    initialize_database()
     started = utc_now()
     collected = utc_now()
     prepared = [dict(item) for item in records]
