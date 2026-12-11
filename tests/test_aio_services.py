@@ -176,3 +176,54 @@ def test_rail_station_search_normalizes_overpass_elements(monkeypatch):
     assert frame.iloc[0]["name"] == "Central Station"
     assert "openstreetmap.org/node/42" in frame.iloc[0]["map_url"]
     svc.get_nearby_rail_stations.clear()
+
+
+
+def test_railradar_station_directory_normalizes_dictionary(monkeypatch):
+    monkeypatch.setattr(svc, "_railradar_request", lambda *args, **kwargs: {
+        "data": {"NDLS": "New Delhi", "MMCT": "Mumbai Central"}, "error": None
+    })
+    svc.get_railradar_station_directory.clear()
+    result = svc.get_railradar_station_directory()
+    assert len(result["stations"]) == 2
+    assert {"code": "NDLS", "name": "New Delhi"} in result["stations"]
+    svc.get_railradar_station_directory.clear()
+
+
+def test_railradar_trains_between_passes_live_and_date(monkeypatch):
+    captured = {}
+    def fake_request(path, params):
+        captured["path"] = path
+        captured["params"] = params
+        return {"data": {"trains": [{"train": {"number": "12002"}}]}, "meta": {}, "error": None}
+    monkeypatch.setattr(svc, "_railradar_request", fake_request)
+    svc.get_railradar_trains_between.clear()
+    result = svc.get_railradar_trains_between("NDLS", "MMCT", "2026-12-11", "Express", True, True)
+    assert captured["path"].endswith("/NDLS/MMCT")
+    assert captured["params"]["date"] == "2026-12-11"
+    assert captured["params"]["live"] == "true"
+    assert captured["params"]["category"] == "Express"
+    assert result["data"]["trains"][0]["train"]["number"] == "12002"
+    svc.get_railradar_trains_between.clear()
+
+
+def test_road_route_selects_mode_profile(monkeypatch):
+    urls = []
+    def fake_geocode(place):
+        return {"name": place, "display_name": place,
+                "latitude": 12.0 if place == "Start" else 13.0,
+                "longitude": 77.0 if place == "Start" else 78.0}
+    def fake_json(url, params=None, timeout=None):
+        urls.append(url)
+        return {"routes": [{"distance": 1000, "duration": 600,
+                            "geometry": {"coordinates": [[77, 12], [78, 13]]}}]}
+    monkeypatch.setattr(svc, "geocode_place", fake_geocode)
+    monkeypatch.setattr(svc, "_json", fake_json)
+    svc.get_road_route.clear()
+    bike = svc.get_road_route("Start", "Finish", "bicycle")
+    assert "routed-bike" in urls[-1]
+    assert bike["travel_mode"] == "bicycle"
+    walk = svc.get_road_route("Start", "Finish", "walking")
+    assert "routed-foot" in urls[-1]
+    assert walk["travel_mode"] == "walking"
+    svc.get_road_route.clear()
