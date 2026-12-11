@@ -458,8 +458,8 @@ def _railradar_api_key():
         return ""
 
 
-def _railradar_request(path, params=None):
-    key = _railradar_api_key()
+def _railradar_request(path, params=None, api_key=None):
+    key = str(api_key or _railradar_api_key()).strip()
     if not key:
         return {"data": None, "error": "RailRadar API key is missing. Add RAILRADAR_API_KEY to Streamlit Cloud → App settings → Secrets."}
     try:
@@ -496,9 +496,8 @@ def _railradar_request(path, params=None):
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
-def get_railradar_station_directory():
-    """Load the station directory once per day; Streamlit selectboxes provide local type-to-filter search."""
-    result = _railradar_request("/v1/lookup/stations", {"lang": "en"})
+def _get_railradar_station_directory_cached(api_key):
+    result = _railradar_request("/v1/lookup/stations", {"lang": "en"}, api_key=api_key)
     if result.get("error"):
         return {"stations": [], "error": result["error"]}
     payload = result.get("data")
@@ -513,6 +512,14 @@ def get_railradar_station_directory():
     stations = [item for item in stations if item["code"] and item["name"]]
     stations.sort(key=lambda item: item["name"].casefold())
     return {"stations": stations, "error": None}
+
+
+def get_railradar_station_directory():
+    """Use a key-aware daily cache; missing secrets are never cached."""
+    key = _railradar_api_key()
+    if not key:
+        return {"stations": [], "error": "RailRadar API key is missing. Add RAILRADAR_API_KEY to Streamlit Cloud → App settings → Secrets."}
+    return _get_railradar_station_directory_cached(key)
 
 
 @st.cache_data(ttl=60, show_spinner=False)
