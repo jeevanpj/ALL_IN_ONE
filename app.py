@@ -262,8 +262,10 @@ elif page=="Transport":
             st.caption("Search OAG reference records for airport locations, airline carriers and aircraft equipment. Master Data free access is limited to one result per call.")
             with st.form("aio_master_data_search"):
                 kind=st.selectbox("Reference type",["Airports","Airlines","Aircraft"])
-                term=st.text_input("Search code or name",value="BOM",help="Airport IATA code, airline code/name, or aircraft type code.")
-                code_type=st.selectbox("Code standard",["IATA","ICAO","FAA"])
+                default_term={"Airports":"BOM","Airlines":"AI","Aircraft":"320"}[kind]
+                term=st.text_input("Search code",value=default_term,help="Airport code, airline code, or aircraft type code.")
+                code_options=["IATA","ICAO"] if kind=="Airlines" else ["IATA","ICAO","FAA"]
+                code_type=st.selectbox("Code standard",code_options)
                 master_submit=st.form_submit_button("Look up reference")
             if master_submit:
                 with st.spinner("Looking up OAG master data..."):
