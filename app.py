@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 import pydeck as pdk
 from datetime import datetime, timezone
-from src.aio_services import CITY_CATALOG, get_weather, get_earthquakes, get_news, get_world_bank_indicator, get_air_quality, source_registry, SPORTS, get_sports_matches, get_airports
+from src.aio_services import CITY_CATALOG, get_weather, get_earthquakes, get_news, get_world_bank_indicator, get_air_quality, source_registry, SPORTS, get_sports_matches, get_airports, get_disaster_alerts
 from src.aio_aviation import REGIONS, get_live_aircraft, get_live_aircraft_track, get_airport_activity, search_route_flights, search_connections, search_master_data
 from src import aio_storage
 
@@ -55,15 +55,24 @@ with st.sidebar:
     st.markdown('<div class="aio-brand">ALL IN <span>ONE</span></div>',unsafe_allow_html=True)
     st.caption("THE ENTIRE WORLD. ONE PLATFORM.")
     st.markdown("---")
-    page=st.radio("WORKSPACE",["World News","Sports","India","Command Center","Transport","Global Map","Weather & Air","Earthquakes","World Economy","Global Search","Data Storage","Sources & Status","About AIO"])
+    workspace_views={
+        "Overview":["Command Center","Global Map"],
+        "News & Sports":["World News","Sports"],
+        "Regional":["India"],
+        "Transport":["Transport"],
+        "Environment & Risk":["Weather & Air","Earthquakes","Global Alerts"],
+        "Economy & Data":["World Economy","Global Search","Data Storage"],
+        "System":["Sources & Status","About AIO"],
+    }
+    workspace=st.selectbox("WORKSPACE",list(workspace_views),index=0)
+    page=st.selectbox("VIEW",workspace_views[workspace],index=0)
     st.markdown("---")
-    st.caption("DATA PRINCIPLES")
-    st.caption("• Public and permitted sources")
-    st.caption("• Source links and timestamps")
-    st.caption("• Forecast ≠ observation")
-    st.caption("• No fabricated live status")
-    st.markdown("---")
-    st.markdown('<span class="chip">PUBLIC DATA PLATFORM · 0.2</span>',unsafe_allow_html=True)
+    with st.expander("Data principles"):
+        st.caption("Public and permitted sources")
+        st.caption("Source links and timestamps")
+        st.caption("Forecast ≠ observation")
+        st.caption("No fabricated live status")
+    st.markdown('<span class="chip">PUBLIC DATA PLATFORM · 0.3</span>',unsafe_allow_html=True)
 
 if page=="India":
     header("REGIONAL INTELLIGENCE / INDIA","India, in one view.","A dedicated India workspace combining city weather, air-quality model output, national headlines, regional earthquake events and airport reference data.")
@@ -515,6 +524,48 @@ elif page=="Earthquakes":
         st.caption(f"USGS GeoJSON · Retrieved {eq.attrs.get('retrieved_at','not supplied')}")
     else: st.error("USGS earthquake feed unavailable.")
 
+elif page=="Global Alerts":
+    header("GLOBAL RISK / MULTI-HAZARD MONITOR","Disaster alerts worldwide.","Recent earthquake, tropical cyclone, flood, volcano, drought and wildfire alerts from the Global Disaster Awareness and Coordination System (GDACS). Alert levels are provider classifications, not a prediction of local impact.")
+    alert_days=st.selectbox("Time window",[7,14,30,60,90],index=2,format_func=lambda value:f"Last {value} days")
+    with st.spinner("Loading global hazard alerts from GDACS..."):
+        alerts=get_disaster_alerts(alert_days)
+    if alerts.empty:
+        st.warning("GDACS did not return alert records. The provider may be temporarily unavailable; retry later.")
+        st.caption("Source: GDACS public events API · https://www.gdacs.org/")
+    else:
+        left,right=st.columns(2)
+        with left:
+            level_options=["All levels","Red","Orange","Green"]
+            selected_levels=st.multiselect("Alert level",level_options[1:],default=["Red","Orange"])
+        with right:
+            type_options=sorted([value for value in alerts["event_type"].dropna().unique() if value])
+            selected_types=st.multiselect("Hazard type",type_options,default=type_options,
+                                          format_func=lambda value:{"EQ":"Earthquake","TC":"Tropical cyclone","FL":"Flood","VO":"Volcano","DR":"Drought","WF":"Wildfire"}.get(value,value))
+        visible=alerts.copy()
+        if selected_levels:
+            visible=visible[visible["alert_level"].str.lower().isin([value.lower() for value in selected_levels])]
+        if selected_types:
+            visible=visible[visible["event_type"].isin(selected_types)]
+        m1,m2,m3=st.columns(3)
+        with m1: st.metric("Events in selected window",f"{len(alerts):,}")
+        with m2: st.metric("Matching filters",f"{len(visible):,}")
+        with m3: st.metric("Red alerts in feed",f"{int((alerts['alert_level'].str.lower()=='red').sum()):,}")
+        st.caption(f"Retrieved {alerts['retrieved_at'].iloc[0]} · GDACS event feed · {alert_days}-day query")
+        if not visible.empty:
+            map_points(visible,"latitude","longitude","{event_name}\n{alert_level} · {event_type}\n{country}",[255,139,80,210],35000)
+            display=visible[["alert_level","event_type","event_name","country","from_date","to_date","latitude","longitude"]].copy()
+            display["hazard"]=display["event_type"].map({"EQ":"Earthquake","TC":"Tropical cyclone","FL":"Flood","VO":"Volcano","DR":"Drought","WF":"Wildfire"}).fillna(display["event_type"])
+            display=display[["alert_level","hazard","event_name","country","from_date","to_date","latitude","longitude"]]
+            st.dataframe(display,use_container_width=True,hide_index=True)
+            st.download_button("Download filtered alerts CSV",visible.to_csv(index=False).encode("utf-8"),
+                               "aio_global_disaster_alerts.csv","text/csv")
+            st.markdown("#### Event reports")
+            for _,event in visible.head(12).iterrows():
+                st.markdown(f"- **{event['alert_level']} · {event['event_name']}** — {event['country']} · [GDACS report]({event['url']})")
+        else:
+            st.info("No events match the selected filters. Try selecting another alert level or hazard type.")
+        st.caption("GDACS attribution: Global Disaster Awareness and Coordination System. Event coordinates and classifications are supplied by GDACS; AIO does not independently verify impact or issue emergency instructions.")
+
 elif page=="World News":
     header("INFORMATION / NEWS INDEX","World news search.","Search headlines via Google News RSS. Publisher thumbnails appear beside stories when supplied by the feed.")
     with st.form("news_search"):
@@ -694,6 +745,8 @@ elif page=="Data Storage":
                         save_frame(f"air_quality_{city.lower().replace(' ','_')}","Open-Meteo Air Quality",air_record,"https://open-meteo.com/","MODEL_OUTPUT")
                 earthquakes=get_earthquakes("day")
                 save_frame("earthquakes_day","USGS ComCat",earthquakes,"https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php","OBSERVED_EVENT_CATALOGUE")
+                disaster_alerts=get_disaster_alerts(30)
+                save_frame("global_disaster_alerts","GDACS",disaster_alerts,"https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH","MULTI_HAZARD_ALERTS")
                 headlines=get_news("world",30,"24h")
                 save_frame("world_news","Google News RSS",headlines,"https://news.google.com/","HEADLINE_METADATA")
                 for sport_name,sport_key in SPORTS.items():
@@ -763,7 +816,7 @@ elif page=="About AIO":
     st.write("- Unified command center and global event map")
     st.write("- Multi-city weather forecasts and air-quality model values")
     st.write("- Dedicated India dashboard with city conditions, national headlines, regional earthquakes, economic indicators and airport reference data")
-    st.write("- USGS recent earthquake catalogue")
+    st.write("- USGS recent earthquake catalogue and GDACS multi-hazard disaster alerts")
     st.write("- Google News RSS headline search with publisher links and available thumbnails")
     st.write("- World Bank annual development indicators")
     st.write("- Sports scores and match listings for cricket, football, basketball and tennis via SportScore")
@@ -772,7 +825,7 @@ elif page=="About AIO":
     st.write("- Optional OAG flight schedules, connections and aviation master-data lookups when API access is configured")
     st.write("- Source registry and CSV downloads")
     st.markdown("### Planned expansion")
-    st.write("Live commercial airport boards with operational delay/status data, road traffic, maritime AIS and ports, rail running status, authorized public webcams, disaster alerts, richer vector mapping, sports standings, AI search, retrieval-augmented generation, knowledge graphs and predictive analytics.")
+    st.write("Live commercial airport boards with operational delay/status data, road traffic, maritime AIS and ports, rail running status, authorized public webcams, richer vector mapping, sports standings, AI search, retrieval-augmented generation, knowledge graphs and predictive analytics.")
     st.markdown("### Technology")
     st.write("Python · Streamlit · Pandas · Requests · PyDeck · REST APIs · GitHub")
     st.markdown("### Product principles")
