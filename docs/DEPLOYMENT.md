@@ -5,7 +5,7 @@
 2. Create an app from `jeevanpj/ALL_IN_ONE`.
 3. Select branch `main` and main file `app.py`.
 4. Deploy with the root `requirements.txt`.
-5. Verify World News, Sports, Command Center, Transport (live aircraft, OAG route search if secrets are configured, and previous-day airport history), Global Search after saving data, Global Map, Weather & Air, Earthquakes and World Economy.
+5. Verify World News, Sports, India, Command Center, Transport (live aircraft, OAG route search if secrets are configured, and previous-day airport history), Global Search after saving data, Global Map, Weather & Air, Earthquakes and World Economy.
 6. Copy the generated app URL into the portfolio's ALL IN ONE project card only after the dashboard is publicly accessible.
 
 No API secrets are required for the public connectors. OAG route schedules, connections and master-data lookups require the corresponding optional OAG secrets.
