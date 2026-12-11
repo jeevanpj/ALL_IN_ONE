@@ -362,6 +362,7 @@ elif page=="Transport":
                             "stops": len(leg_summaries) - 1,
                             "stop_codes": hub_codes,
                             "status": "Weekly schedule pattern · not live status",
+                            "connection_time": connection.get("connectionTime"),
                             "legs": leg_summaries,
                             "raw": connection,
                         })
@@ -439,8 +440,19 @@ elif page=="Transport":
                         st.caption(f"{origin_code} → {destination_code}")
 
                     st.markdown("##### Flight details")
-                    st.write(f"**Airline:** {selected_flight['airline'] or 'Not supplied'}  ·  **Stops:** {selected_flight['stops']}  ·  **Status:** {selected_flight['status']}")
-                    st.caption("Flight schedule and status are only as current as the OAG response. If status is not supplied for a flight, it is shown as unavailable rather than inferred.")
+                    st.write(f"**Type:** {selected_flight['kind']}  ·  **Airline:** {selected_flight['airline'] or 'Not supplied'}  ·  **Stops:** {selected_flight['stops']}  ·  **Status:** {selected_flight['status']}")
+                    if selected_flight["legs"]:
+                        st.markdown("##### Connecting flight legs")
+                        leg_frame = pd.DataFrame([{
+                            "Leg": index + 1, "Flight": leg["flight"], "From": leg["from"],
+                            "Departure": leg["departure"], "To": leg["to"],
+                            "Arrival": leg["arrival"], "Duration": leg["duration"],
+                        } for index, leg in enumerate(selected_flight["legs"])])
+                        st.dataframe(leg_frame, use_container_width=True, hide_index=True)
+                        if selected_flight.get("connection_time") not in (None, ""):
+                            st.caption(f"Scheduled connection time: {selected_flight['connection_time']} minutes. OAG connection records are refreshed weekly and are not live flight status or ticket availability.")
+                    else:
+                        st.caption("Flight schedule and status are only as current as the OAG response. If status is not supplied for a flight, it is shown as unavailable rather than inferred.")
             st.caption("Airport names and coordinates: OurAirports reference dataset. Flight schedules and available operational status: OAG Flight Info API v2.")
     elif transport_mode=="By Road":
         st.markdown("### Road route planner")
