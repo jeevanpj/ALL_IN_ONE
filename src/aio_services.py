@@ -187,6 +187,90 @@ def get_air_quality(city):
         return None
 
 
+@st.cache_data(ttl=300, show_spinner=False)
+def get_disaster_alerts(days=30):
+    """Fetch recent global multi-hazard alerts from the public GDACS GeoJSON API."""
+    try:
+        days = min(max(int(days), 1), 90)
+    except (TypeError, ValueError):
+        days = 30
+    now = datetime.now(timezone.utc)
+    start_date = (now - pd.Timedelta(days=days)).date().isoformat()
+    end_date = now.date().isoformat()
+    url = "https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH"
+    try:
+        payload = _json(url, {
+            "eventlist": "EQ;TC;FL;VO;DR;WF",
+            "fromdate": start_date,
+            "todate": end_date,
+            "alertlevel": "green;orange;red",
+        })
+        features = payload.get("features", []) if isinstance(payload, dict) else []
+        rows = []
+        for feature in features:
+            if not isinstance(feature, dict):
+                continue
+            props = feature.get("properties") or {}
+            if not isinstance(props, dict):
+                continue
+            normalized = {str(key).lower(): value for key, value in props.items()}
+            geometry = feature.get("geometry") or {}
+            coordinates = geometry.get("coordinates") if isinstance(geometry, dict) else None
+            latitude = normalized.get("latitude", normalized.get("lat"))
+            longitude = normalized.get("longitude", normalized.get("lon", normalized.get("long")))
+            try:
+                if latitude is not None and longitude is not None:
+                    latitude, longitude = float(latitude), float(longitude)
+                elif geometry.get("type") == "Point" and coordinates and len(coordinates) >= 2:
+                    longitude, latitude = float(coordinates[0]), float(coordinates[1])
+                elif geometry.get("type") == "Polygon" and coordinates and coordinates[0]:
+                    ring = coordinates[0]
+                    longitude = sum(float(point[0]) for point in ring) / len(ring)
+                    latitude = sum(float(point[1]) for point in ring) / len(ring)
+                else:
+                    latitude, longitude = None, None
+            except (TypeError, ValueError, IndexError):
+                latitude, longitude = None, None
+
+            event_type = normalized.get("eventtype", normalized.get("event_type", ""))
+            event_id = normalized.get("eventid", normalized.get("event_id", feature.get("id", "")))
+            event_name = (
+                normalized.get("name") or normalized.get("eventname")
+                or normalized.get("event_name") or normalized.get("htmldescription")
+                or "Unnamed hazard event"
+            )
+            alert_level = str(normalized.get("alertlevel", normalized.get("alert_level", "unknown"))).lower()
+            report_url = normalized.get("url") or normalized.get("eventurl") or ""
+            if not str(report_url).startswith("http"):
+                report_url = (
+                    f"https://www.gdacs.org/report.aspx?eventtype={event_type}&eventid={event_id}"
+                    if event_type and event_id else "https://www.gdacs.org/"
+                )
+            rows.append({
+                "event_id": str(event_id),
+                "event_type": str(event_type).upper(),
+                "event_name": str(event_name),
+                "alert_level": alert_level.title(),
+                "country": normalized.get("country") or normalized.get("countryname") or "Not specified",
+                "from_date": normalized.get("fromdate") or normalized.get("from_date"),
+                "to_date": normalized.get("todate") or normalized.get("to_date"),
+                "latitude": latitude,
+                "longitude": longitude,
+                "url": report_url,
+                "source": "GDACS",
+                "retrieved_at": utc_now(),
+            })
+        return pd.DataFrame(rows, columns=[
+            "event_id", "event_type", "event_name", "alert_level", "country",
+            "from_date", "to_date", "latitude", "longitude", "url", "source", "retrieved_at",
+        ])
+    except (requests.RequestException, ValueError, TypeError, KeyError):
+        return pd.DataFrame(columns=[
+            "event_id", "event_type", "event_name", "alert_level", "country",
+            "from_date", "to_date", "latitude", "longitude", "url", "source", "retrieved_at",
+        ])
+
+
 SPORTS = {
     "Cricket": "cricket",
     "Football": "football",
