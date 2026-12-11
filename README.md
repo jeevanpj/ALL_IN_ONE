@@ -4,7 +4,7 @@
 
 ALL IN ONE (AIO) is a unified global public-data intelligence workspace. Release 0.2 adds local-first SQLite persistence and collection history to the unified public-data dashboard. It includes weather and air-quality model output, recent earthquake events, Google News RSS headline search, sports scores and fixtures, and annual economic indicators.
 
-> **Scope:** This is a working public-data MVP, not yet the complete global platform vision. The Transport workspace now includes regional live aircraft positions, aircraft symbols and short session movement trails through OpenSky, plus an airport-to-airport schedule search that can be enabled with an OAG free developer key. Live commercial airport arrival/departure boards, road traffic, maritime AIS, rail running status, public webcams, external PostgreSQL, AI retrieval, knowledge graphs and forecasting models remain future integrations.
+> **Scope:** This is a working public-data MVP, not yet the complete global platform vision. The Transport workspace now includes regional live aircraft positions, aircraft symbols and short session movement trails through OpenSky, plus an airport-to-airport schedule search that can be enabled with an OAG free developer key. OpenSky airport arrivals/departures history is available for the previous UTC day (nightly batch, not live status). Live commercial airport boards, road traffic, maritime AIS, rail running status, public webcams, external PostgreSQL, AI retrieval, knowledge graphs and forecasting models remain future integrations.
 
 ## Working modules
 
@@ -17,6 +17,7 @@ ALL IN ONE (AIO) is a unified global public-data intelligence workspace. Release
 | World News | Keyword search with publisher links and available thumbnails | Google News RSS | Headline metadata |
 | Sports | Match scores and listed fixtures for cricket, football, basketball and tennis | SportScore | Provider match feed |
 | World Economy | Annual GDP, population, inflation, unemployment and emissions indicators | World Bank | Historical annual statistics |
+| Global Search | Search across locally saved dataset snapshots | AIO local database | Persisted records only |
 | Data Storage | Local SQLite snapshots, ingestion history, dataset preview and CSV export | AIO local database | Persisted snapshots |\n| Sources & Status | Provider registry and freshness/usage notes | Project registry | Configuration metadata |
 
 ## Technology and architecture
@@ -28,7 +29,7 @@ ALL IN ONE (AIO) is a unified global public-data intelligence workspace. Release
 - PostgreSQL starter schema in `sql/aio_database_schema.sql` for the next persistence phase.
 - Local collector in `src/aio_live_data_collector.py` for raw JSON archives and processed CSV snapshots.
 
-The dashboard's general connectors are separated into `src/aio_services.py`; aviation-specific OpenSky functions live in `src/aio_aviation.py`. `src/aio_storage.py` stores manually triggered snapshots in a local SQLite database and records every collection attempt. It is not a continuously running scheduler. Local SQLite persists between local runs; Streamlit Cloud filesystems can be temporary, so durable hosted storage requires an external database.
+The dashboard's general connectors are separated into `src/aio_services.py`; aviation-specific OpenSky functions live in `src/aio_aviation.py`. Global Search queries locally saved SQLite snapshots and does not issue a provider-wide live search. `src/aio_storage.py` stores manually triggered snapshots in a local SQLite database and records every collection attempt. It is not a continuously running scheduler. Local SQLite persists between local runs; Streamlit Cloud filesystems can be temporary, so durable hosted storage requires an external database.
 
 ## Run locally on Windows
 
