@@ -300,8 +300,18 @@ def geocode_place(place):
 
 
 @st.cache_data(ttl=300, show_spinner=False)
-def get_road_route(origin, destination):
-    """Get a driving route estimate from the public OSRM demo routing service."""
+@st.cache_data(ttl=300, show_spinner=False)
+def get_road_route(origin, destination, travel_mode="car"):
+    """Get a route estimate using public OSM car, bicycle or foot routing profiles."""
+    profiles = {
+        "car": ("https://routing.openstreetmap.de/routed-car/route/v1/driving", "Car"),
+        "motorcycle": ("https://routing.openstreetmap.de/routed-car/route/v1/driving", "Motorcycle (car-road approximation)"),
+        "bicycle": ("https://routing.openstreetmap.de/routed-bike/route/v1/driving", "Bicycle"),
+        "walking": ("https://routing.openstreetmap.de/routed-foot/route/v1/driving", "Walking"),
+    }
+    if travel_mode not in profiles:
+        return None
+    route_base, mode_label = profiles[travel_mode]
     start = geocode_place(origin)
     time.sleep(1.05)  # Respect Nominatim's public-service one-request-per-second limit.
     finish = geocode_place(destination)
@@ -313,7 +323,7 @@ def get_road_route(origin, destination):
             f"{finish['longitude']},{finish['latitude']}"
         )
         payload = _json(
-            f"https://router.project-osrm.org/route/v1/driving/{coordinates}",
+            f"{route_base}/{coordinates}",
             {"overview": "full", "geometries": "geojson", "steps": "false"},
             timeout=TIMEOUT,
         )
@@ -331,7 +341,9 @@ def get_road_route(origin, destination):
             "distance_km": float(route.get("distance", 0)) / 1000,
             "duration_minutes": float(route.get("duration", 0)) / 60,
             "coordinates": path,
-            "provider": "OSRM demo server using OpenStreetMap road data",
+            "travel_mode": travel_mode,
+            "mode_label": mode_label,
+            "provider": f"OpenStreetMap routing profile ({travel_mode})",
             "retrieved_at": utc_now(),
         }
     except (requests.RequestException, ValueError, TypeError, KeyError):
@@ -438,6 +450,98 @@ def get_sports_matches(sport="cricket", limit=30):
         return []
 
 
+def _railradar_api_key():
+    """Read the RailRadar key only from Streamlit secrets; never from source files."""
+    try:
+        return str(st.secrets.get("RAILRADAR_API_KEY", "")).strip()
+    except Exception:
+        return ""
+
+
+def _railradar_request(path, params=None):
+    key = _railradar_api_key()
+    if not key:
+        return {"data": None, "error": "RailRadar API key is missing. Add RAILRADAR_API_KEY to Streamlit Cloud → App settings → Secrets."}
+    try:
+        response = requests.get(
+            f"https://api.railradar.in{path}",
+            params=params,
+            headers={**HEADERS, "Authorization": f"Bearer {key}", "Accept": "application/json"},
+            timeout=TIMEOUT,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        return {
+            "data": payload.get("data") if isinstance(payload, dict) else None,
+            "meta": payload.get("meta") if isinstance(payload, dict) else {},
+            "error": None,
+            "quota_remaining_month": response.headers.get("X-RateLimit-Remaining-Month"),
+            "quota_remaining_minute": response.headers.get("X-RateLimit-Remaining-Min"),
+        }
+    except requests.HTTPError as exc:
+        status = exc.response.status_code if exc.response is not None else None
+        try:
+            detail = exc.response.json().get("message") or exc.response.json().get("error")
+        except (ValueError, AttributeError):
+            detail = None
+        messages = {
+            401: "RailRadar rejected the API key. Check RAILRADAR_API_KEY in Streamlit Secrets.",
+            403: "RailRadar denied this endpoint for the current API plan.",
+            404: "RailRadar could not find the requested station or train.",
+            429: "RailRadar rate limit reached. Wait before searching again.",
+        }
+        return {"data": None, "error": messages.get(status, f"RailRadar API error ({status}): {detail or 'request failed'}")}
+    except (requests.RequestException, ValueError, TypeError) as exc:
+        return {"data": None, "error": f"RailRadar is temporarily unavailable: {exc.__class__.__name__}"}
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def get_railradar_station_directory():
+    """Load the station directory once per day; Streamlit selectboxes provide local type-to-filter search."""
+    result = _railradar_request("/v1/lookup/stations", {"lang": "en"})
+    if result.get("error"):
+        return {"stations": [], "error": result["error"]}
+    payload = result.get("data")
+    stations = []
+    if isinstance(payload, dict):
+        stations = [{"code": str(code).upper(), "name": str(name)} for code, name in payload.items()]
+    elif isinstance(payload, list):
+        stations = [{
+            "code": str(item.get("code", "")).upper(),
+            "name": str(item.get("name") or item.get("code") or ""),
+        } for item in payload if isinstance(item, dict)]
+    stations = [item for item in stations if item["code"] and item["name"]]
+    stations.sort(key=lambda item: item["name"].casefold())
+    return {"stations": stations, "error": None}
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def get_railradar_trains_between(from_code, to_code, journey_date, category=None, by_city=False, live=True):
+    """Search trains between station codes with provider live status enrichment."""
+    params = {"date": journey_date, "byCity": str(bool(by_city)).lower(), "live": str(bool(live)).lower(), "lang": "en"}
+    if category:
+        params["category"] = category
+    result = _railradar_request(
+        f"/v1/trains/between/{str(from_code).upper()}/{str(to_code).upper()}",
+        params,
+    )
+    if result.get("error"):
+        return result
+    return {"data": result.get("data") or {}, "meta": result.get("meta") or {}, "error": None}
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def get_railradar_live_train(train_number, journey_date):
+    """Fetch a selected train's live running status and station-by-station route."""
+    result = _railradar_request(
+        f"/v1/trains/{str(train_number).strip()}/live",
+        {"date": journey_date, "geometry": "true", "includeCoordinates": "true", "lang": "en"},
+    )
+    if result.get("error"):
+        return result
+    return {"data": result.get("data") or {}, "meta": result.get("meta") or {}, "error": None}
+
+
 def source_registry():
     return [
         ["Open-Meteo Forecast","Weather","Forecast/current model conditions","15 min","Connected"],
@@ -460,6 +564,7 @@ def source_registry():
         ["OpenStreetMap Nominatim","Geocoding","Place-name lookup for road routes and rail station searches","1 hour cache","Connected · public-use policy applies"],
         ["OSRM demo routing","Road transport","Driving route geometry, distance and base duration estimate","5 min cache","Connected · no live traffic; demo service limits apply"],
         ["OpenStreetMap Overpass","Rail transport","Mapped railway stations and halts near a searched place","30 min cache","Connected · reference data only"],
+        ["RailRadar API","Rail transport","Station directory, trains between stations and live train tracking","24 hour station cache; 60 sec search cache","Optional · API key required"],
     ]
 
 @st.cache_data(ttl=86400, show_spinner=False)
