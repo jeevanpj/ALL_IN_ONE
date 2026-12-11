@@ -17,8 +17,8 @@ ALL IN ONE (AIO) is a unified global public-data intelligence workspace. Release
 | Earthquakes | Time window, magnitude filter, event table and CSV export | USGS ComCat | Recent catalogue events |
 | World News | Keyword search with publisher links and available thumbnails | Google News RSS | Headline metadata |
 | Sports | Match scores and listed fixtures for cricket, football, basketball and tennis | SportScore | Provider match feed |
-| Road planner | Driving route geometry, distance and base duration estimates between two places | OpenStreetMap Nominatim, OSRM demo | Route estimate; no live traffic |
-| Rail explorer | Nearby mapped railway stations and halts, map and CSV export | OpenStreetMap Overpass | Infrastructure reference data only |
+| Road planner | Search two places and view car, bicycle or walking route geometry, distance and baseline duration | OpenStreetMap Nominatim, FOSSGIS routing | Route estimate; no live traffic; motorcycle is a car-profile approximation |
+| Rail journey planner | Search origin/destination stations with type-to-filter selectors; find trains by date/category and load selected-train live running status | RailRadar API | Timetable plus provider live signals; telemetry coverage varies |
 | India | India-focused weather, air quality, headlines, regional earthquakes, GDP/population and airport reference data | Open-Meteo, Google News RSS, USGS, World Bank, OurAirports | Mixed public data |
 | World Economy | Annual GDP, population, inflation, unemployment and emissions indicators | World Bank | Historical annual statistics |
 | Global Search | Search across locally saved dataset snapshots | AIO local database | Persisted records only |
@@ -83,7 +83,7 @@ GitHub repository hosting does not automatically create a live dashboard URL; a 
 - **OurAirports:** airport reference information only; not operational status.
 - **OpenStreetMap Nominatim / Overpass:** place geocoding and mapped railway station reference data. Follow the [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/) and Overpass instance usage limits; do not automate bulk geocoding.
 - **RailRadar:** station directory, trains-between-stations search and selected-train live running status use the `RAILRADAR_API_KEY` Streamlit secret. Add `RAILRADAR_API_KEY = "rg_..."` in Streamlit Cloud → App settings → Secrets; never put the key in GitHub or source code. The free tier currently lists 100 requests per month and 10 per minute. Station directory results are cached for 24 hours; train searches for 60 seconds. Live tracking is a separate request. See [RailRadar quickstart](https://railradar.in/docs/quickstart), [station lookup](https://railradar.in/docs/station-lookup), [trains between stations](https://railradar.in/docs/trains-between-stations) and [live tracking](https://railradar.in/docs/live-train-status).
-- **OSRM demo server:** driving route geometry and base duration estimates using OpenStreetMap road data. The public demo server is not a production SLA, does not account for live traffic, and may throttle or be unavailable. For production or high-volume use, host a routing engine or obtain a suitable provider plan.
+- **OpenStreetMap routing profiles:** FOSSGIS public car, bicycle and foot profiles provide route geometry and baseline durations; no live traffic or guaranteed road-closure/toll data. Motorcycle uses the car profile as an approximation. Public endpoints have usage limits and no production SLA.
 - **Basemap:** CARTO-hosted style. Review the provider's current tile/style usage terms before scaling; do not assume unlimited free map tile access.
 
 Cache durations reduce duplicate requests (weather 15 minutes, earthquakes 2 minutes, news 10 minutes, sports 1 minute, air quality 30 minutes, World Bank 24 hours). Cache TTL is not a promise of provider freshness or uptime.
