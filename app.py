@@ -302,6 +302,7 @@ elif page=="Transport":
                             if code:
                                 stops.append(code.upper())
                         summaries.append({
+                            "kind": "Direct / scheduled",
                             "label": f"{flight_id or 'Flight'} · {dep_time} → {arr_time}",
                             "flight": flight_id or "—",
                             "airline": carrier,
@@ -313,7 +314,56 @@ elif page=="Transport":
                             "stops": int(item.get("numberOfStops") or len(stops) or 0),
                             "stop_codes": stops,
                             "status": status_text,
+                            "legs": [],
                             "raw": item,
+                        })
+
+                    connection_items = saved_air.get("connections", [])
+                    for connection in connection_items:
+                        legs = connection.get("legs") or connection.get("Legs") or []
+                        if not legs:
+                            first_leg = connection.get("leg1") or connection.get("Leg1") or connection.get("firstLeg") or {}
+                            second_leg = connection.get("leg2") or connection.get("Leg2") or connection.get("secondLeg") or {}
+                            legs = [leg for leg in [first_leg, second_leg] if leg]
+                        if len(legs) < 2:
+                            continue
+                        leg_summaries = []
+                        for leg in legs:
+                            leg_departure = leg.get("departure") or {}
+                            leg_arrival = leg.get("arrival") or {}
+                            leg_origin = airport_code(leg_departure.get("airport") or leg_departure.get("cityCode"))
+                            leg_destination = airport_code(leg_arrival.get("airport") or leg_arrival.get("cityCode"))
+                            leg_carrier = flight_text(leg.get("carrierCode") or leg.get("carrier"))
+                            leg_number = flight_text(leg.get("flightNumber"))
+                            leg_summaries.append({
+                                "flight": f"{leg_carrier} {leg_number}".strip(),
+                                "from": leg_origin.upper(),
+                                "to": leg_destination.upper(),
+                                "departure": flight_text(leg_departure.get("localTime") or leg_departure.get("time")),
+                                "arrival": flight_text(leg_arrival.get("localTime") or leg_arrival.get("time")),
+                                "duration": flight_text(leg.get("elapsedTime")),
+                            })
+                        first = leg_summaries[0]
+                        last = leg_summaries[-1]
+                        hub_codes = [leg["to"] for leg in leg_summaries[:-1] if leg["to"]]
+                        total_minutes = connection.get("elapsedTime")
+                        duration_label = f"{total_minutes} min" if total_minutes not in (None, "") else "Not supplied"
+                        hub_label = " / ".join(hub_codes) or "connection"
+                        summaries.append({
+                            "kind": "Connecting itinerary",
+                            "label": f"1 stop via {hub_label} · {first['departure']} → {last['arrival']}",
+                            "flight": " + ".join(leg["flight"] for leg in leg_summaries),
+                            "airline": " · ".join(dict.fromkeys(leg["flight"].split(" ")[0] for leg in leg_summaries if leg["flight"])),
+                            "departure": first["departure"],
+                            "departure_date": flight_text(connection.get("startDate")),
+                            "arrival": last["arrival"],
+                            "arrival_date": flight_text(connection.get("endDate")),
+                            "duration": duration_label,
+                            "stops": len(leg_summaries) - 1,
+                            "stop_codes": hub_codes,
+                            "status": "Weekly schedule pattern · not live status",
+                            "legs": leg_summaries,
+                            "raw": connection,
                         })
 
                     st.success(f"{len(summaries)} flight option(s) returned for {saved_air['date']}.")
