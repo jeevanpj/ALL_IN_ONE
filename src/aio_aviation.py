@@ -3,7 +3,7 @@
 This connector shows aircraft transmitting position data within a selected region.
 It does not provide commercial airline schedules or reliable live airport arrival/departure boards.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import requests
 import pandas as pd
 import streamlit as st
@@ -75,14 +75,18 @@ def get_live_aircraft(region="India"):
         return empty
 
 @st.cache_data(ttl=60, show_spinner=False)
-def get_live_aircraft_track(icao24):
-    """Retrieve the current trajectory for one aircraft; endpoint is experimental."""
+def get_live_aircraft_track(icao24, track_time=0):
+    """Retrieve an OpenSky aircraft trajectory; the endpoint is experimental.
+
+    Use track_time=0 for a currently active flight, or a Unix timestamp inside
+    a known historical flight to request that flight's trajectory.
+    """
     if not icao24:
         return []
     try:
         response = requests.get(
             f"{API}/tracks/all",
-            params={"icao24": str(icao24).lower(), "time": 0},
+            params={"icao24": str(icao24).lower(), "time": int(track_time or 0)},
             headers=HEADERS, timeout=TIMEOUT,
         )
         if response.status_code == 404:
@@ -103,6 +107,72 @@ def get_live_aircraft_track(icao24):
         return points
     except (requests.RequestException, ValueError, TypeError):
         return []
+
+
+@st.cache_data(ttl=21600, show_spinner=False)
+def get_airport_activity(airport_icao, direction="arrival"):
+    """Return OpenSky airport arrivals/departures for the previous complete UTC day.
+
+    OpenSky updates these airport endpoints in a nightly batch. The result is
+    historical activity, not a live airport board or operational flight status.
+    """
+    airport = str(airport_icao or "").strip().upper()
+    direction = str(direction or "arrival").strip().lower()
+    if len(airport) != 4 or not airport.isalnum():
+        return {"error": "Enter a valid four-character ICAO airport code, such as VOBL.", "flights": []}
+    if direction not in {"arrival", "departure"}:
+        direction = "arrival"
+
+    today_utc = datetime.now(timezone.utc).date()
+    previous_day = today_utc - timedelta(days=1)
+    begin_dt = datetime(previous_day.year, previous_day.month, previous_day.day, tzinfo=timezone.utc)
+    end_dt = begin_dt + timedelta(days=1)
+    begin = int(begin_dt.timestamp())
+    end = int(end_dt.timestamp())
+
+    try:
+        response = requests.get(
+            f"{API}/flights/{direction}",
+            params={"airport": airport, "begin": begin, "end": end},
+            headers=HEADERS,
+            timeout=TIMEOUT,
+        )
+        if response.status_code == 404:
+            rows = []
+        else:
+            response.raise_for_status()
+            payload = response.json()
+            rows = payload if isinstance(payload, list) else []
+        flights = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            first_seen = row.get("firstSeen")
+            last_seen = row.get("lastSeen")
+            flights.append({
+                "callsign": str(row.get("callsign") or "").strip() or "Unknown",
+                "icao24": row.get("icao24"),
+                "departure_airport": row.get("estDepartureAirport"),
+                "arrival_airport": row.get("estArrivalAirport"),
+                "first_seen_epoch": first_seen,
+                "last_seen_epoch": last_seen,
+                "first_seen_utc": _utc(first_seen),
+                "last_seen_utc": _utc(last_seen),
+            })
+        return {
+            "airport_icao": airport,
+            "direction": direction,
+            "flights": flights,
+            "window_start_utc": begin_dt.strftime("%Y-%m-%d %H:%M UTC"),
+            "window_end_utc": end_dt.strftime("%Y-%m-%d %H:%M UTC"),
+            "retrieved_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+            "error": None,
+        }
+    except requests.HTTPError as exc:
+        status = exc.response.status_code if exc.response is not None else "unknown"
+        return {"error": f"OpenSky returned HTTP {status}. The request may be rate-limited or unavailable.", "flights": []}
+    except (requests.RequestException, ValueError, TypeError):
+        return {"error": "OpenSky airport activity could not be retrieved. Try again later.", "flights": []}
 
 
 @st.cache_data(ttl=900, show_spinner=False)
