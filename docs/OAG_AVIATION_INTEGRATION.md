@@ -7,7 +7,7 @@ This guide describes the OAG aviation connectors in ALL IN ONE (AIO).
 Add the three subscription keys in Streamlit Community Cloud → your app → Manage app → Settings → Secrets:
 
 ```toml
-OAG_SUBSCRIPTION_KEY = "your-flight-info-key"
+OAG_FLIGHT_INFO_SUBSCRIPTION_KEY = "your-flight-info-key"
 OAG_CONNECTIONS_SUBSCRIPTION_KEY = "your-connections-key"
 OAG_MASTER_DATA_SUBSCRIPTION_KEY = "your-master-data-key"
 ```
