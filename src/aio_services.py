@@ -1,5 +1,6 @@
 """AIO public data connectors. Empty results indicate provider failure, not synthetic replacement data."""
 from datetime import datetime, timezone
+import time
 import requests
 import pandas as pd
 import streamlit as st
@@ -302,6 +303,7 @@ def geocode_place(place):
 def get_road_route(origin, destination):
     """Get a driving route estimate from the public OSRM demo routing service."""
     start = geocode_place(origin)
+    time.sleep(1.05)  # Respect Nominatim's public-service one-request-per-second limit.
     finish = geocode_place(destination)
     if not start or not finish:
         return None
