@@ -285,7 +285,7 @@ elif page=="Transport":
                         arr_time = flight_text(arrival.get("time"))
                         dep_date = flight_text(departure.get("date"))
                         arr_date = flight_text(arrival.get("date"))
-                        status_node = item.get("status") or {}
+                        status_node = item.get("status") or item.get("flightStatus") or {}
                         status_text = flight_text(status_node.get("state") if isinstance(status_node, dict) else status_node)
                         intermediate = item.get("intermediateAirports") or []
                         stops = []
@@ -309,7 +309,7 @@ elif page=="Transport":
                         })
 
                     st.success(f"{len(summaries)} flight option(s) returned for {saved_air['date']}.")
-                    st.caption(f"{saved_air.get('provider')} · Retrieved {saved_air.get('retrieved_at')} · Times are shown as supplied by OAG.")
+                    st.caption(f"{saved_air.get('provider')} · Retrieved {saved_air.get('retrieved_at')} · Times are shown in local airport time where supplied by OAG.")
                     flight_labels = [item["label"] for item in summaries]
                     selected_label = st.selectbox("FLIGHT OPTIONS", flight_labels, key="aio_air_selected_flight")
                     selected_flight = summaries[flight_labels.index(selected_label)]
