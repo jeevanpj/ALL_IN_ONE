@@ -77,7 +77,7 @@ if page=="India":
         india_population=get_world_bank_indicator("IND","SP.POP.TOTL")
     m1,m2,m3=st.columns(3)
     with m1:
-        st.metric("Latest reported GDP",f"\${india_gdp['value']/1e12:.2f}T" if india_gdp and india_gdp.get("value") else "—",
+        st.metric("Latest reported GDP",f"${india_gdp['value']/1e12:.2f}T" if india_gdp and india_gdp.get("value") else "—",
                   str(india_gdp.get("year")) if india_gdp else "World Bank annual series")
     with m2:
         st.metric("Latest reported population",f"{india_population['value']/1e9:.3f}B" if india_population and india_population.get("value") else "—",
