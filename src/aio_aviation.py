@@ -226,7 +226,7 @@ def _oag_key(product):
     """Read a product-specific OAG key, supporting common secret-name variants."""
     aliases = {
         "flight_info": ("OAG_FLIGHT_INFO_SUBSCRIPTION_KEY", "OAG_FLIGHT_INFO_API_KEY", "OAG_FLIGHT_INFO_KEY", "OAG_SUBSCRIPTION_KEY"),
-        "connections": ("OAG_CONNECTIONS_SUBSCRIPTION_KEY", "OAG_CONNECTIONS_API_KEY", "OAG_CONNECTIONS_KEY"),
+        "connections": ("OAG_CONNECTIONS_SUBSCRIPTION_KEY", "OAG_FLIGHT_INFO_CONNECTIONS_SUBSCRIPTION_KEY", "OAG_CONNECTIONS_API_KEY", "OAG_FLIGHT_INFO_CONNECTIONS_API_KEY", "OAG_CONNECTIONS_KEY"),
         "master_data": ("OAG_MASTER_DATA_SUBSCRIPTION_KEY", "OAG_MASTER_DATA_API_KEY", "OAG_MASTER_DATA_KEY"),
     }
     for name in aliases.get(product, (product,)):
