@@ -183,11 +183,12 @@ def test_railradar_station_directory_normalizes_dictionary(monkeypatch):
     monkeypatch.setattr(svc, "_railradar_request", lambda *args, **kwargs: {
         "data": {"NDLS": "New Delhi", "MMCT": "Mumbai Central"}, "error": None
     })
-    svc.get_railradar_station_directory.clear()
+    monkeypatch.setattr(svc, "_railradar_api_key", lambda: "test-key")
+    svc._get_railradar_station_directory_cached.clear()
     result = svc.get_railradar_station_directory()
     assert len(result["stations"]) == 2
     assert {"code": "NDLS", "name": "New Delhi"} in result["stations"]
-    svc.get_railradar_station_directory.clear()
+    svc._get_railradar_station_directory_cached.clear()
 
 
 def test_railradar_trains_between_passes_live_and_date(monkeypatch):
