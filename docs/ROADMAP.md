@@ -29,7 +29,9 @@
 - [ ] Roads, rail, weather and disaster layers (GDACS event layer is available; integrated cross-layer map remains planned)
 - [x] Regional live aircraft map with plane symbols and short session trails through OpenSky (coverage/quotas apply)
 - [x] Selected-aircraft trajectory view using OpenSky experimental tracks (when available)
-- [x] Previous-day airport arrivals/departures history and route lookup through OpenSky (nightly batch; not live operational status)\n- [x] Airport-to-airport scheduled flight search integration (OAG free API key required; provider quota/coverage apply)\n- [ ] Live commercial flight schedules, airport arrivals/departures and delay status through a suitable provider
+- [x] Previous-day airport arrivals/departures history and route lookup through OpenSky (nightly batch; not live operational status)
+- [x] Airport-to-airport scheduled flight search integration (OAG free API key required; provider quota/coverage apply)
+- [ ] Live commercial flight schedules, airport arrivals/departures and delay status through a suitable provider
 - [ ] Maritime vessel-position and port-event connectors after provider terms/access review
 - [ ] Road traffic and rail status/connectors after provider terms/access review
 - [ ] Authorized public webcam embeds only
