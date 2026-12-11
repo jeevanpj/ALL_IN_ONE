@@ -16,6 +16,7 @@ ALL IN ONE (AIO) is a unified global public-data intelligence workspace. Release
 | Earthquakes | Time window, magnitude filter, event table and CSV export | USGS ComCat | Recent catalogue events |
 | World News | Keyword search with publisher links and available thumbnails | Google News RSS | Headline metadata |
 | Sports | Match scores and listed fixtures for cricket, football, basketball and tennis | SportScore | Provider match feed |
+| India | India-focused weather, air quality, headlines, regional earthquakes, GDP/population and airport reference data | Open-Meteo, Google News RSS, USGS, World Bank, OurAirports | Mixed public data |
 | World Economy | Annual GDP, population, inflation, unemployment and emissions indicators | World Bank | Historical annual statistics |
 | Global Search | Search across locally saved dataset snapshots | AIO local database | Persisted records only |
 | Data Storage | Local SQLite snapshots, ingestion history, dataset preview and CSV export | AIO local database | Persisted snapshots |\n| Sources & Status | Provider registry and freshness/usage notes | Project registry | Configuration metadata |
