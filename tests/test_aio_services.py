@@ -84,3 +84,37 @@ def test_sports_invalid_type_falls_back_safely(monkeypatch):
     assert svc.get_sports_matches("unknown", 10) == []
     assert captured["sport"] == "cricket"
     svc.get_sports_matches.clear()
+
+
+def test_disaster_alert_normalization(monkeypatch):
+    payload = {
+        "features": [{
+            "id": "event-1",
+            "properties": {
+                "eventtype": "TC", "eventid": 123, "name": "Test cyclone",
+                "alertlevel": "Orange", "country": "Example Country",
+                "fromdate": "2026-12-01", "todate": "2026-12-05",
+            },
+            "geometry": {"type": "Point", "coordinates": [77.5, 12.9]},
+        }]
+    }
+    monkeypatch.setattr(svc, "_json", lambda *args, **kwargs: payload)
+    svc.get_disaster_alerts.clear()
+    rows = svc.get_disaster_alerts(30)
+    assert len(rows) == 1
+    assert rows.iloc[0]["event_type"] == "TC"
+    assert rows.iloc[0]["alert_level"] == "Orange"
+    assert rows.iloc[0]["latitude"] == 12.9
+    assert "gdacs.org/report.aspx" in rows.iloc[0]["url"]
+    svc.get_disaster_alerts.clear()
+
+
+def test_disaster_alert_api_failure_returns_empty_frame(monkeypatch):
+    def fail(*args, **kwargs):
+        raise svc.requests.Timeout("provider timeout")
+    monkeypatch.setattr(svc, "_json", fail)
+    svc.get_disaster_alerts.clear()
+    rows = svc.get_disaster_alerts(30)
+    assert isinstance(rows, pd.DataFrame)
+    assert rows.empty
+    svc.get_disaster_alerts.clear()
