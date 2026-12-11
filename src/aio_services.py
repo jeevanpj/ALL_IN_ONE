@@ -271,6 +271,119 @@ def get_disaster_alerts(days=30):
         ])
 
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def geocode_place(place):
+    """Resolve a place name with OpenStreetMap Nominatim."""
+    place = str(place or "").strip()
+    if len(place) < 2:
+        return None
+    try:
+        results = _json(
+            "https://nominatim.openstreetmap.org/search",
+            {"q": place, "format": "jsonv2", "limit": 1},
+            timeout=TIMEOUT,
+        )
+        if not results:
+            return None
+        item = results[0]
+        return {
+            "name": item.get("name") or place,
+            "display_name": item.get("display_name") or place,
+            "latitude": float(item["lat"]),
+            "longitude": float(item["lon"]),
+            "osm_type": item.get("osm_type"),
+            "osm_id": item.get("osm_id"),
+        }
+    except (requests.RequestException, ValueError, TypeError, KeyError, IndexError):
+        return None
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def get_road_route(origin, destination):
+    """Get a driving route estimate from the public OSRM demo routing service."""
+    start = geocode_place(origin)
+    finish = geocode_place(destination)
+    if not start or not finish:
+        return None
+    try:
+        coordinates = (
+            f"{start['longitude']},{start['latitude']};"
+            f"{finish['longitude']},{finish['latitude']}"
+        )
+        payload = _json(
+            f"https://router.project-osrm.org/route/v1/driving/{coordinates}",
+            {"overview": "full", "geometries": "geojson", "steps": "false"},
+            timeout=TIMEOUT,
+        )
+        routes = payload.get("routes", []) if isinstance(payload, dict) else []
+        if not routes:
+            return None
+        route = routes[0]
+        geometry = route.get("geometry") or {}
+        path = geometry.get("coordinates") or []
+        if len(path) < 2:
+            return None
+        return {
+            "origin": start,
+            "destination": finish,
+            "distance_km": float(route.get("distance", 0)) / 1000,
+            "duration_minutes": float(route.get("duration", 0)) / 60,
+            "coordinates": path,
+            "provider": "OSRM demo server using OpenStreetMap road data",
+            "retrieved_at": utc_now(),
+        }
+    except (requests.RequestException, ValueError, TypeError, KeyError):
+        return None
+
+
+@st.cache_data(ttl=1800, show_spinner=False)
+def get_nearby_rail_stations(place, radius_m=12000):
+    """Find mapped railway stations and halts near a geocoded place using OSM Overpass."""
+    location = geocode_place(place)
+    columns = ["name", "railway", "operator", "latitude", "longitude", "osm_type", "osm_id", "map_url"]
+    if not location:
+        return pd.DataFrame(columns=columns)
+    radius_m = min(max(int(radius_m), 1000), 50000)
+    query = (
+        '[out:json][timeout:20];('
+        f'node["railway"~"^(station|halt)$"](around:{radius_m},{location["latitude"]},{location["longitude"]});'
+        f'way["railway"~"^(station|halt)$"](around:{radius_m},{location["latitude"]},{location["longitude"]});'
+        f'relation["railway"~"^(station|halt)$"](around:{radius_m},{location["latitude"]},{location["longitude"]});'
+        ');out center tags;'
+    )
+    try:
+        payload = _json(
+            "https://overpass-api.de/api/interpreter",
+            {"data": query},
+            timeout=25,
+        )
+        rows = []
+        for element in (payload or {}).get("elements", []):
+            tags = element.get("tags") or {}
+            center = element.get("center") or {}
+            lat = element.get("lat", center.get("lat"))
+            lon = element.get("lon", center.get("lon"))
+            if lat is None or lon is None:
+                continue
+            rows.append({
+                "name": tags.get("name") or tags.get("name:en") or "Unnamed railway stop",
+                "railway": tags.get("railway", "station"),
+                "operator": tags.get("operator") or "Not listed",
+                "latitude": float(lat),
+                "longitude": float(lon),
+                "osm_type": element.get("type", ""),
+                "osm_id": element.get("id", ""),
+                "map_url": f"https://www.openstreetmap.org/{element.get('type','node')}/{element.get('id','')}",
+            })
+        frame = pd.DataFrame(rows, columns=columns)
+        if not frame.empty:
+            frame = frame.drop_duplicates(subset=["osm_type", "osm_id"])
+            frame = frame.sort_values("name").reset_index(drop=True)
+        return frame
+    except (requests.RequestException, ValueError, TypeError, KeyError):
+        return pd.DataFrame(columns=columns)
+
+
 SPORTS = {
     "Cricket": "cricket",
     "Football": "football",
