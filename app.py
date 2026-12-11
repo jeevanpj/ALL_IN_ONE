@@ -3,7 +3,7 @@ import pandas as pd
 import pydeck as pdk
 from datetime import datetime, timezone
 from src.aio_services import CITY_CATALOG, get_weather, get_earthquakes, get_news, get_world_bank_indicator, get_air_quality, source_registry, SPORTS, get_sports_matches, get_airports
-from src.aio_aviation import REGIONS, get_live_aircraft, get_live_aircraft_track, search_route_flights, search_connections, search_master_data
+from src.aio_aviation import REGIONS, get_live_aircraft, get_live_aircraft_track, get_airport_activity, search_route_flights, search_connections, search_master_data
 from src import aio_storage
 
 st.set_page_config(page_title="ALL IN ONE | Global Intelligence", page_icon="🌐", layout="wide")
@@ -55,7 +55,7 @@ with st.sidebar:
     st.markdown('<div class="aio-brand">ALL IN <span>ONE</span></div>',unsafe_allow_html=True)
     st.caption("THE ENTIRE WORLD. ONE PLATFORM.")
     st.markdown("---")
-    page=st.radio("WORKSPACE",["World News","Sports","Command Center","Transport","Global Map","Weather & Air","Earthquakes","World Economy","Data Storage","Sources & Status","About AIO"])
+    page=st.radio("WORKSPACE",["World News","Sports","Command Center","Transport","Global Map","Weather & Air","Earthquakes","World Economy","Global Search","Data Storage","Sources & Status","About AIO"])
     st.markdown("---")
     st.caption("DATA PRINCIPLES")
     st.caption("• Public and permitted sources")
@@ -198,6 +198,29 @@ elif page=="Transport":
                 with m4: st.metric("Heading",f"{selected['heading_deg']:.0f}°" if pd.notna(selected["heading_deg"]) else "—")
                 st.write(f"**Aircraft ID:** {selected_icao} · **Origin country:** {selected['origin_country']} · **Last contact:** {selected['last_contact_utc'] or 'Unavailable'}")
                 st.write(f"**Current reported position:** {selected['latitude']:.5f}, {selected['longitude']:.5f}")
+                st.markdown("#### Selected aircraft route")
+                selected_track=get_live_aircraft_track(selected_icao)
+                if selected_track:
+                    track_frame=pd.DataFrame(selected_track).dropna(subset=["latitude","longitude"])
+                    if len(track_frame)>1:
+                        track_path=track_frame[["longitude","latitude"]].values.tolist()
+                        track_layers=[
+                            pdk.Layer("PathLayer",data=[{"path":track_path}],get_path="path",
+                                      get_color=[255,174,92,220],get_width=3,width_min_pixels=3),
+                            pdk.Layer("ScatterplotLayer",data=track_frame.tail(1),
+                                      get_position="[longitude, latitude]",get_fill_color=[102,230,178,255],
+                                      get_radius=2500,radius_min_pixels=6),
+                        ]
+                        track_view=pdk.ViewState(latitude=float(track_frame["latitude"].mean()),
+                                                 longitude=float(track_frame["longitude"].mean()),zoom=4,pitch=0)
+                        st.pydeck_chart(pdk.Deck(layers=track_layers,initial_view_state=track_view,
+                                                 map_style="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"),
+                                        use_container_width=True)
+                        st.caption("OpenSky experimental trajectory for this aircraft. Track waypoints are sampled and may not show every position.")
+                    else:
+                        st.info("OpenSky returned fewer than two route points for this aircraft.")
+                else:
+                    st.info("No OpenSky trajectory is available for this aircraft right now. The map above still shows its current reported position.")
                 st.markdown("#### Aircraft currently visible")
                 visible=current[["callsign","icao24","baro_altitude_m","velocity_ms","heading_deg","last_contact_utc"]].copy()
                 visible["velocity_ms"]=pd.to_numeric(visible["velocity_ms"],errors="coerce")*3.6
@@ -280,8 +303,51 @@ elif page=="Transport":
                     st.info("No matching reference record was returned.")
         else:
             st.markdown("#### Airport arrivals and departures")
-            st.info("A genuinely live arrivals/departures board is not connected yet. OpenSky's airport arrival/departure endpoints provide delayed historical flight records, not live gate, schedule, delay or landed status. AIO will not present those as live.")
-            st.caption("This requires a separate commercial-flight-status provider with airport schedules and operational updates. We can connect one if a suitable free tier or permitted public feed is available.")
+            st.caption("OpenSky provides previous-day airport flight records through a nightly batch. This is historical activity, not a live operational board; gate, delay and current landed status are not supplied.")
+            with st.form("aio_airport_activity_search"):
+                airport_icao=st.text_input("Airport ICAO code",value="VOBL",max_chars=4,
+                                           help="Examples: VOBL Bengaluru · VABB Mumbai · VIDP Delhi").strip().upper()
+                activity_direction=st.radio("Flight activity",["Arrivals","Departures"],horizontal=True)
+                activity_submit=st.form_submit_button("Load airport activity")
+            if activity_submit:
+                with st.spinner("Loading previous-day airport records from OpenSky..."):
+                    activity=get_airport_activity(airport_icao,"arrival" if activity_direction=="Arrivals" else "departure")
+                if activity.get("error"):
+                    st.warning(activity["error"])
+                elif activity.get("flights"):
+                    st.success(f"{len(activity['flights'])} {activity_direction.lower()} record(s) returned for {airport_icao}.")
+                    st.caption(f"UTC window: {activity['window_start_utc']} to {activity['window_end_utc']} · Retrieved {activity['retrieved_at']}")
+                    activity_df=pd.DataFrame(activity["flights"])
+                    display_cols=["callsign","icao24","departure_airport","arrival_airport","first_seen_utc","last_seen_utc"]
+                    st.dataframe(activity_df[display_cols],use_container_width=True,hide_index=True)
+                    flight_labels=[
+                        f"{row['callsign']} · {row['icao24'] or 'unknown aircraft'}"
+                        for row in activity["flights"]
+                    ]
+                    selected_activity_label=st.selectbox("Inspect a flight path",flight_labels,key="aio_airport_activity_selected")
+                    selected_activity=activity["flights"][flight_labels.index(selected_activity_label)]
+                    track_timestamp=selected_activity.get("first_seen_epoch") or selected_activity.get("last_seen_epoch") or 0
+                    historical_track=get_live_aircraft_track(selected_activity.get("icao24"),track_timestamp)
+                    if historical_track:
+                        track_frame=pd.DataFrame(historical_track).dropna(subset=["latitude","longitude"])
+                        if len(track_frame)>1:
+                            track_path=track_frame[["longitude","latitude"]].values.tolist()
+                            track_layer=pdk.Layer("PathLayer",data=[{"path":track_path}],get_path="path",
+                                                  get_color=[255,174,92,220],get_width=3,width_min_pixels=3)
+                            track_view=pdk.ViewState(latitude=float(track_frame["latitude"].mean()),
+                                                     longitude=float(track_frame["longitude"].mean()),zoom=4,pitch=0)
+                            st.pydeck_chart(pdk.Deck(layers=[track_layer],initial_view_state=track_view,
+                                                     map_style="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"),
+                                            use_container_width=True)
+                        else:
+                            st.info("A route line is unavailable for this flight.")
+                    else:
+                        st.info("OpenSky has no trajectory available for the selected historical flight.")
+                    st.download_button("Download airport activity CSV",activity_df.to_csv(index=False).encode("utf-8"),
+                                       f"{airport_icao}_{activity_direction.lower()}_history.csv","text/csv")
+                else:
+                    st.info("OpenSky returned no records for the previous UTC day.")
+            st.caption("A true live arrivals/departures board still requires a commercial operational-status feed. OpenSky airport records are updated in a nightly batch.")
     elif transport_mode=="By Road":
         st.markdown("### Road intelligence")
         st.info("Road networks, highways, live traffic flow and incident feeds are not connected yet.")
@@ -428,6 +494,10 @@ elif page=="Sports":
         elif status_filter=="Upcoming": visible=upcoming
         elif status_filter=="Finished": visible=finished
         else: visible=matches
+        competitions=sorted({str(match.get("competition") or "Competition unavailable") for match in matches})
+        selected_competition=st.selectbox("Competition",["All competitions"]+competitions)
+        if selected_competition!="All competitions":
+            visible=[match for match in visible if str(match.get("competition") or "Competition unavailable")==selected_competition]
         if visible:
             for match in visible:
                 with st.container(border=True):
@@ -471,6 +541,47 @@ elif page=="World Economy":
         st.download_button("Download indicator CSV",df.to_csv(index=False).encode(),f"world_bank_{indicators[indicator]}.csv","text/csv")
         st.caption("World Bank Indicators API · annual series · Latest reporting year varies by indicator.")
     else: st.info("No indicator values returned for this selection.")
+
+elif page=="Global Search":
+    header("DISCOVERY / STORED DATA","Search across AIO.","Find records saved by AIO collectors across news, sports, weather, earthquakes and economic datasets. This searches stored snapshots, not every live provider.")
+    try:
+        available_datasets=aio_storage.saved_dataset_names()
+        with st.form("aio_global_search"):
+            search_term=st.text_input("Search all saved data",placeholder="Try a country, city, team, headline or event")
+            dataset_choice=st.selectbox("Dataset",["All datasets"]+available_datasets)
+            result_limit=st.select_slider("Maximum results",options=[25,50,100,250,500],value=100)
+            search_submitted=st.form_submit_button("Search saved records",type="primary")
+        if search_submitted:
+            if not search_term.strip():
+                st.warning("Enter a search term.")
+            else:
+                found=aio_storage.search_saved_records(
+                    search_term,
+                    dataset_id=None if dataset_choice=="All datasets" else dataset_choice,
+                    limit=result_limit,
+                )
+                if found:
+                    st.success(f"{len(found)} matching record(s) found.")
+                    flattened=[]
+                    for record in found:
+                        row={
+                            "_dataset":record["dataset_id"],
+                            "_source":record["source_name"],
+                            "_collected_at_utc":record["collected_at_utc"],
+                            "_source_url":record["source_url"],
+                            **record["payload"],
+                        }
+                        flattened.append(row)
+                    result_frame=pd.json_normalize(flattened)
+                    st.dataframe(result_frame,use_container_width=True,hide_index=True)
+                    st.download_button("Download search results CSV",result_frame.to_csv(index=False).encode("utf-8"),
+                                       "aio_global_search.csv","text/csv")
+                else:
+                    st.info("No matching records were found in the saved snapshots. Collect datasets in Data Storage first.")
+        if not available_datasets:
+            st.info("No saved datasets yet. Open Data Storage and collect connected datasets to populate global search.")
+    except Exception as exc:
+        st.error(f"Global search could not read the local database: {type(exc).__name__}: {exc}")
 
 elif page=="Data Storage":
     header("DATA PLATFORM / PERSISTENCE","Your data, retained.","Collect snapshots from connected public providers and store them in a local SQLite database with source attribution, collection timestamps and an ingestion history.")
