@@ -201,18 +201,23 @@ def search_connections(origin, destination, travel_date):
     destination = str(destination or "").strip().upper()
     if len(origin) != 3 or len(destination) != 3 or origin == destination:
         return {"error": "Enter different three-letter IATA airport codes.", "data": []}
-    return _oag_get("connections", {"DepartureAirport": origin, "ArrivalAirport": destination, "DepartureDate": travel_date.strftime("%Y-%m-%d"), "Limit": 10}, "OAG_CONNECTIONS_SUBSCRIPTION_KEY")
+    return _oag_get("connections", {"DepartureAirport": origin, "ArrivalAirport": destination, "DepartureDate": travel_date.strftime("%Y-%m-%d"), "ToDate": travel_date.strftime("%Y-%m-%d"), "Limit": 10}, "OAG_CONNECTIONS_SUBSCRIPTION_KEY")
 
 @st.cache_data(ttl=86400, show_spinner=False)
 def search_master_data(kind, term, code_type="IATA"):
     """Look up OAG master reference records; one record per free-tier call."""
-    paths = {"Airports": ("locations", "AirportCode"), "Airlines": ("carriers", "CarrierCode"), "Aircraft": ("equipment", "AircraftCode")}
+    paths = {
+        "Airports": ("locations", "AirportCode", {"IATA", "ICAO", "FAA"}),
+        "Airlines": ("carriers", "CarrierCode", {"IATA", "ICAO"}),
+        "Aircraft": ("equipment", "AircraftCode", {"IATA", "ICAO", "FAA"}),
+    }
     if kind not in paths:
         return {"error": "Choose Airports, Airlines or Aircraft.", "data": []}
-    path, parameter = paths[kind]
-    params = {"Limit": 1}
+    path, parameter, supported_code_types = paths[kind]
+    selected_code_type = str(code_type or "IATA").upper()
+    if selected_code_type not in supported_code_types:
+        selected_code_type = "IATA"
+    params = {"Limit": 1, "CodeType": selected_code_type}
     if term:
-        params[parameter] = str(term).strip().upper() if kind != "Airlines" else str(term).strip()
-    if kind in ("Airports", "Airlines", "Aircraft"):
-        params["CodeType"] = code_type
+        params[parameter] = str(term).strip().upper()
     return _oag_get(path, params, "OAG_MASTER_DATA_SUBSCRIPTION_KEY")
