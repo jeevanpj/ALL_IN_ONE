@@ -9,76 +9,98 @@ import requests
 import pandas as pd
 import streamlit as st
 
-PORTS_QUERY_URL = (
-    "https://vcps.nga.mil/nauticalpubs-feature/rest/services/"
-    "WPI/World_Port_Index_Viewer/FeatureServer/0/query"
-)
+PORTS_QUERY_URLS = [
+    "https://vcps.nga.mil/nauticalpubs-feature/rest/services/WPI/World_Port_Index_Viewer/MapServer/0/query",
+    "https://vcps.nga.mil/nauticalpubs-feature/rest/services/WPI/World_Port_Index_Viewer/FeatureServer/0/query",
+    "https://services.arcgis.com/hRUr1F8lE8Jq2uJo/arcgis/rest/services/World_Port_Index/FeatureServer/0/query",
+]
 AIS_API = "https://api.facha.dev/v1"
-HEADERS = {"User-Agent": "ALL-IN-ONE-Global-Intelligence/0.3 maritime"}
+HEADERS = {"User-Agent": "ALL-IN-ONE-Global-Intelligence/0.3 (maritime data viewer)"}
 TIMEOUT = 25
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
 def get_world_ports():
-    """Load the worldwide NGA World Port Index, paging through its port rows."""
-    fields = "INDEX_NO,PORT_NAME,COUNTRY,LATITUDE,LONGITUDE,HARBORSIZE,HARBORTYPE"
-    rows = []
-    try:
-        offset = 0
-        page_size = 3000
-        while offset < 6000:
-            response = requests.get(
-                PORTS_QUERY_URL,
-                params={
-                    "where": "1=1",
-                    "outFields": fields,
-                    "returnGeometry": "false",
-                    "returnDistinctValues": "false",
-                    "resultRecordCount": page_size,
-                    "resultOffset": offset,
-                    "f": "json",
-                },
-                headers=HEADERS,
-                timeout=TIMEOUT,
+    """Load the worldwide port directory, trying the NGA map and feature services."""
+    last_error = "No port data was returned by the configured sources."
+    for endpoint in PORTS_QUERY_URLS:
+        rows = []
+        try:
+            offset = 0
+            page_size = 2000
+            while offset < 12000:
+                response = requests.get(
+                    endpoint,
+                    params={
+                        "where": "1=1",
+                        "outFields": "*",
+                        "returnGeometry": "false",
+                        "resultRecordCount": page_size,
+                        "resultOffset": offset,
+                        "f": "json",
+                    },
+                    headers=HEADERS,
+                    timeout=TIMEOUT,
+                )
+                response.raise_for_status()
+                payload = response.json() or {}
+                if payload.get("error"):
+                    detail = payload["error"].get("message", "ArcGIS query error")
+                    raise ValueError(str(detail))
+                features = payload.get("features") or []
+                page = [item.get("attributes", {}) for item in features if isinstance(item, dict)]
+                rows.extend(page)
+                if len(page) < page_size:
+                    break
+                offset += len(page)
+
+            frame = pd.DataFrame(rows)
+            # Keep the known WPI fields, while tolerating provider schema additions.
+            aliases = {
+                "INDEX_NO": ["INDEX_NO", "index_no"],
+                "PORT_NAME": ["PORT_NAME", "port_name", "NAME"],
+                "COUNTRY": ["COUNTRY", "country"],
+                "LATITUDE": ["LATITUDE", "latitude", "LAT"],
+                "LONGITUDE": ["LONGITUDE", "longitude", "LON"],
+                "HARBORSIZE": ["HARBORSIZE", "harborsize"],
+                "HARBORTYPE": ["HARBORTYPE", "harbortype"],
+            }
+            normalized = {}
+            for target, candidates in aliases.items():
+                source = next((name for name in candidates if name in frame.columns), None)
+                normalized[target] = frame[source] if source else None
+            frame = pd.DataFrame(normalized)
+            if frame.empty:
+                last_error = "The port service responded, but returned no port records."
+                continue
+            frame["LATITUDE"] = pd.to_numeric(frame["LATITUDE"], errors="coerce")
+            frame["LONGITUDE"] = pd.to_numeric(frame["LONGITUDE"], errors="coerce")
+            frame["PORT_NAME"] = frame["PORT_NAME"].fillna("").astype(str).str.strip()
+            frame["COUNTRY"] = frame["COUNTRY"].fillna("").astype(str).str.strip()
+            frame = frame[
+                frame["PORT_NAME"].ne("")
+                & frame["LATITUDE"].between(-90, 90)
+                & frame["LONGITUDE"].between(-180, 180)
+            ].drop_duplicates(subset=["PORT_NAME", "COUNTRY", "LATITUDE", "LONGITUDE"])
+            if frame.empty:
+                last_error = "Port records were returned, but their names or coordinates were missing."
+                continue
+            frame["label"] = frame.apply(
+                lambda row: f"{row['PORT_NAME']} · {row['COUNTRY']}", axis=1
             )
-            response.raise_for_status()
-            payload = response.json() or {}
-            if payload.get("error"):
-                raise ValueError("NGA port directory returned an API error.")
-            features = payload.get("features") or []
-            page = [item.get("attributes", {}) for item in features if isinstance(item, dict)]
-            rows.extend(page)
-            if len(page) < page_size:
-                break
-            offset += len(page)
+            frame.attrs["retrieved_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+            frame.attrs["source_url"] = endpoint
+            return frame.sort_values(["PORT_NAME", "COUNTRY"]).reset_index(drop=True)
+        except (requests.RequestException, ValueError, TypeError, KeyError) as exc:
+            last_error = f"{type(exc).__name__}: {exc}"
+            continue
 
-        frame = pd.DataFrame(rows)
-        required = ["INDEX_NO", "PORT_NAME", "COUNTRY", "LATITUDE", "LONGITUDE", "HARBORSIZE", "HARBORTYPE"]
-        for column in required:
-            if column not in frame.columns:
-                frame[column] = None
-        frame = frame[required].copy()
-        frame["LATITUDE"] = pd.to_numeric(frame["LATITUDE"], errors="coerce")
-        frame["LONGITUDE"] = pd.to_numeric(frame["LONGITUDE"], errors="coerce")
-        frame["PORT_NAME"] = frame["PORT_NAME"].fillna("").astype(str).str.strip()
-        frame["COUNTRY"] = frame["COUNTRY"].fillna("").astype(str).str.strip()
-        frame = frame[
-            frame["PORT_NAME"].ne("")
-            & frame["LATITUDE"].between(-90, 90)
-            & frame["LONGITUDE"].between(-180, 180)
-        ].drop_duplicates(subset=["INDEX_NO", "PORT_NAME", "COUNTRY"])
-        frame["label"] = frame.apply(
-            lambda row: f"{row['PORT_NAME']} · {row['COUNTRY']}",
-            axis=1,
-        )
-        frame.attrs["retrieved_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-        frame.attrs["source_url"] = PORTS_QUERY_URL
-        return frame.sort_values(["PORT_NAME", "COUNTRY"]).reset_index(drop=True)
-    except (requests.RequestException, ValueError, TypeError, KeyError):
-        empty = pd.DataFrame(columns=["INDEX_NO", "PORT_NAME", "COUNTRY", "LATITUDE", "LONGITUDE", "HARBORSIZE", "HARBORTYPE", "label"])
-        empty.attrs["error"] = "The NGA World Port Index could not be loaded. Please try again later."
-        return empty
-
+    empty = pd.DataFrame(columns=[
+        "INDEX_NO", "PORT_NAME", "COUNTRY", "LATITUDE", "LONGITUDE",
+        "HARBORSIZE", "HARBORTYPE", "label"
+    ])
+    empty.attrs["error"] = f"Port directory unavailable from NGA and fallback source. Last response: {last_error}"
+    return empty
 
 @st.cache_data(ttl=120, show_spinner=False)
 def get_live_vessels_near_port(latitude, longitude, radius_km=100):
