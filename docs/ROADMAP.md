@@ -26,7 +26,7 @@
 ## Release 0.3 — Global geospatial and transport
 - [ ] MapLibre vector map with viewport-aware loading
 - [x] Global major/medium airport reference layer from OurAirports (not live operational status)
-- [ ] Roads, rail, weather and disaster layers (GDACS event layer is available; integrated cross-layer map remains planned)
+- [x] Road route planner with distance and base-duration estimates (no live traffic)\n- [x] Nearby mapped railway station explorer (reference data only)\n- [ ] Integrated cross-layer map for roads, rail, weather and disaster data
 - [x] Regional live aircraft map with plane symbols and short session trails through OpenSky (coverage/quotas apply)
 - [x] Selected-aircraft trajectory view using OpenSky experimental tracks (when available)
 - [x] Previous-day airport arrivals/departures history and route lookup through OpenSky (nightly batch; not live operational status)
