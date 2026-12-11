@@ -177,37 +177,22 @@ def get_airport_activity(airport_icao, direction="arrival"):
 
 @st.cache_data(ttl=900, show_spinner=False)
 def search_route_flights(origin, destination, travel_date):
-    """Search scheduled flights between two IATA airports through OAG.
-
-    Requires OAG_SUBSCRIPTION_KEY in Streamlit secrets. Free tier is limited;
-    do not call until the user submits a route search.
-    """
+    """Search OAG Flight Info v2 for scheduled flights and available status."""
     origin = str(origin or "").strip().upper()
     destination = str(destination or "").strip().upper()
     if len(origin) != 3 or len(destination) != 3 or origin == destination:
-        return {"error": "Enter two different three-letter IATA airport codes.", "flights": []}
-    try:
-        api_key = st.secrets.get("OAG_SUBSCRIPTION_KEY", "")
-    except Exception:
-        api_key = ""
+        return {"error": "Choose two different airports from the list.", "flights": []}
+    api_key = _oag_key("flight_info")
     if not api_key:
-        return {
-            "error": "Flight search needs a free OAG developer API key. Create an account without a credit card, then add OAG_SUBSCRIPTION_KEY to Streamlit Cloud → App settings → Secrets.",
-            "flights": [],
-            "setup_url": "https://developers.oag.com/"
-        }
-    date_text = travel_date.strftime("%Y-%m-%d")
+        return {"error": "OAG Flight Info key is missing. Add OAG_FLIGHT_INFO_SUBSCRIPTION_KEY to Streamlit Secrets.", "flights": [], "setup_url": "https://developers.oag.com/"}
+    params = {
+        "DepartureDateTime": travel_date.strftime("%Y-%m-%d"),
+        "DepartureAirport": origin, "ArrivalAirport": destination,
+        "CodeType": "IATA", "version": "v2", "Limit": 10, "Content": "Status",
+    }
     try:
         response = requests.get(
-            "https://api.oag.com/flight-instances/",
-            params={
-                "DepartureDateTime": date_text,
-                "ArrivalDateTime": date_text,
-                "DepartureAirport": origin,
-                "ArrivalAirport": destination,
-                "CodeType": "IATA,ICAO",
-                "version": "v2",
-            },
+            "https://api.oag.com/flight-instances", params=params,
             headers={"Subscription-Key": api_key, "Accept": "application/json"},
             timeout=25,
         )
@@ -218,26 +203,45 @@ def search_route_flights(origin, destination, travel_date):
             data = data.get("flightInstances", data.get("flights", data.get("items", [])))
         rows = data if isinstance(data, list) else []
         return {
-            "flights": rows[:10],
+            "flights": rows[:10], "paging": payload.get("paging", {}) if isinstance(payload, dict) else {},
             "retrieved_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
-            "provider": "OAG Flight Info API",
-            "error": None if rows else "No matching flights were returned for this route and date."
+            "provider": "OAG Flight Info API v2",
+            "error": None if rows else "No scheduled flights were returned for this airport pair and date."
         }
     except requests.HTTPError as exc:
         status = exc.response.status_code if exc.response is not None else "unknown"
-        return {"error": f"OAG returned HTTP {status}. Check the API key, route coverage and free-tier quota.", "flights": []}
+        if status in (401, 403):
+            message = f"OAG rejected the Flight Info key (HTTP {status}). Check that the Flight Info product is subscribed and its key is saved as OAG_FLIGHT_INFO_SUBSCRIPTION_KEY."
+        elif status == 429:
+            message = "OAG Flight Info request limit reached (HTTP 429). Wait for the quota window to reset."
+        else:
+            message = f"OAG Flight Info returned HTTP {status}. Check the route, date and product subscription."
+        return {"error": message, "flights": []}
     except (requests.RequestException, ValueError, TypeError) as exc:
         return {"error": f"Flight search could not be completed ({type(exc).__name__}).", "flights": []}
 
 
-def _oag_key(secret_name):
-    try:
-        return str(st.secrets.get(secret_name, "") or "").strip()
-    except Exception:
-        return ""
+
+def _oag_key(product):
+    """Read a product-specific OAG key, supporting common secret-name variants."""
+    aliases = {
+        "flight_info": ("OAG_FLIGHT_INFO_SUBSCRIPTION_KEY", "OAG_FLIGHT_INFO_API_KEY", "OAG_FLIGHT_INFO_KEY", "OAG_SUBSCRIPTION_KEY"),
+        "connections": ("OAG_CONNECTIONS_SUBSCRIPTION_KEY", "OAG_CONNECTIONS_API_KEY", "OAG_CONNECTIONS_KEY"),
+        "master_data": ("OAG_MASTER_DATA_SUBSCRIPTION_KEY", "OAG_MASTER_DATA_API_KEY", "OAG_MASTER_DATA_KEY"),
+    }
+    for name in aliases.get(product, (product,)):
+        try:
+            value = str(st.secrets.get(name, "") or "").strip()
+        except Exception:
+            value = ""
+        if value:
+            return value
+    return ""
+
+
 
 def _oag_get(path, params, secret_name):
-    key = _oag_key(secret_name)
+    key = _oag_key({"OAG_CONNECTIONS_SUBSCRIPTION_KEY": "connections", "OAG_MASTER_DATA_SUBSCRIPTION_KEY": "master_data"}.get(secret_name, secret_name))
     if not key:
         return {"error": f"Missing {secret_name} in Streamlit Secrets.", "data": []}
     try:
