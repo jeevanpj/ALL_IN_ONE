@@ -27,7 +27,7 @@ def test_oag_flight_search_uses_v2_route_query_and_product_key(monkeypatch):
     aviation.search_route_flights.clear()
     result = aviation.search_route_flights("BOM", "BLR", date(2026, 12, 11))
 
-    assert captured["url"] == "https://api.oag.com/flight-instances"
+    assert captured["url"] == "https://api.oag.com/flight-instances/"
     assert captured["params"]["DepartureAirport"] == "BOM"
     assert captured["params"]["ArrivalAirport"] == "BLR"
     assert captured["params"]["DepartureDateTime"] == "2026-12-11"
