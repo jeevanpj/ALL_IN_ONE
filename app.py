@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 import pydeck as pdk
 from datetime import datetime, timezone
-from src.aio_services import CITY_CATALOG, get_weather, get_earthquakes, get_news, get_world_bank_indicator, get_air_quality, source_registry, SPORTS, get_sports_matches, get_airports, get_disaster_alerts, get_road_route, get_nearby_rail_stations
+from src.aio_services import CITY_CATALOG, get_weather, get_earthquakes, get_news, get_world_bank_indicator, get_air_quality, source_registry, SPORTS, get_sports_matches, get_airports, get_disaster_alerts, get_road_route, get_nearby_rail_stations, get_railradar_station_directory, get_railradar_trains_between, get_railradar_live_train
 from src.aio_aviation import REGIONS, get_live_aircraft, get_live_aircraft_track, get_airport_activity, search_route_flights, search_connections, search_master_data
 from src import aio_storage
 
@@ -433,29 +433,37 @@ elif page=="Transport":
             st.caption("A true live arrivals/departures board still requires a commercial operational-status feed. OpenSky airport records are updated in a nightly batch.")
     elif transport_mode=="By Road":
         st.markdown("### Road route planner")
-        st.caption("Find a driving route between two places using OpenStreetMap geocoding and the public OSRM routing demo. The estimate does not include live traffic, closures or toll verification.")
-        road_left, road_right = st.columns(2)
+        st.caption("Compare routes for different travel modes using OpenStreetMap-based routing. Route duration is a baseline estimate; live traffic, road closures, tolls and restrictions are not included.")
+        mode_labels = {
+            "Car": "car",
+            "Motorcycle (car-road approximation)": "motorcycle",
+            "Bicycle": "bicycle",
+            "Walking": "walking",
+        }
+        road_mode_label = st.selectbox("TRAVEL MODE", list(mode_labels), key="aio_road_mode")
+        road_left, road_right = st.columns([1, 1], gap="medium")
         with road_left:
-            road_origin = st.text_input("START LOCATION", placeholder="e.g. Bengaluru")
+            road_origin = st.text_input("FROM", placeholder="Search starting place", key="aio_road_origin")
         with road_right:
-            road_destination = st.text_input("DESTINATION", placeholder="e.g. Mysuru")
-        if st.button("Calculate road route", key="aio_road_route"):
+            road_destination = st.text_input("TO", placeholder="Search destination", key="aio_road_destination")
+        road_submit = st.button("Find route", key="aio_road_route", type="primary", use_container_width=True)
+        if road_submit:
             if not road_origin.strip() or not road_destination.strip():
-                st.warning("Enter both a start location and a destination.")
+                st.warning("Enter both the starting point and destination.")
             else:
-                with st.spinner("Finding places and calculating the road route..."):
-                    road_result = get_road_route(road_origin, road_destination)
+                with st.spinner(f"Calculating {road_mode_label.lower()} route..."):
+                    road_result = get_road_route(road_origin, road_destination, mode_labels[road_mode_label])
                 if not road_result:
-                    st.warning("A route could not be returned. Check the place names or try again later; the public services may be busy.")
+                    st.warning("A route could not be returned. Check the place names or try again later; the public routing service may be busy.")
                 else:
                     r1, r2, r3 = st.columns(3)
                     with r1:
-                        st.metric("ROUTE DISTANCE", f"{road_result['distance_km']:,.1f} km")
+                        st.metric("DISTANCE", f"{road_result['distance_km']:,.1f} km")
                     with r2:
-                        st.metric("ESTIMATED DRIVE", f"{road_result['duration_minutes']/60:.1f} hr",
-                                  f"{road_result['duration_minutes']:.0f} min · routing estimate")
+                        st.metric("ESTIMATED DURATION", f"{road_result['duration_minutes']/60:.1f} hr",
+                                  f"{road_result['duration_minutes']:.0f} min · base routing estimate")
                     with r3:
-                        st.metric("ROUTE POINTS", f"{len(road_result['coordinates']):,}")
+                        st.metric("MODE", road_mode_label)
                     route_path = road_result["coordinates"]
                     route_frame = pd.DataFrame(route_path, columns=["longitude", "latitude"])
                     route_layers = [
@@ -481,46 +489,163 @@ elif page=="Transport":
                         tooltip={"text": "{point}"}
                     ), use_container_width=True)
                     st.caption(f"{road_result['origin']['display_name']} → {road_result['destination']['display_name']}")
-                    st.caption(f"Source: {road_result['provider']} · Retrieved {road_result['retrieved_at']}. Drive time is a routing estimate, not a live traffic ETA.")
+                    st.caption(f"Source: {road_result['provider']} · Retrieved {road_result['retrieved_at']}. Motorcycle uses the public car-road profile as an approximation.")
         st.markdown("---")
-        st.caption("Public-service limits apply. Please avoid automated repeated searches; this planner is intended for occasional interactive use.")
+        st.caption("Routing profiles: car, bicycle and walking. Motorcycle uses a car-road approximation. Public routing and geocoding usage limits apply; this is not a live-traffic navigation service.")
 
     elif transport_mode=="By Water":
         st.markdown("### Maritime intelligence")
         st.info("Ports and vessel tracking are not connected yet. Live vessel positions require a permitted AIS data source.")
 
     else:
-        st.markdown("### Rail station explorer")
-        st.caption("Search OpenStreetMap for mapped railway stations and halts around a place. This is infrastructure reference data—not train schedules, seat availability or live running status.")
-        rail_place = st.text_input("CITY / STATION AREA", placeholder="e.g. Bengaluru", key="aio_rail_place")
-        rail_radius = st.select_slider("SEARCH RADIUS", options=[3000, 5000, 10000, 12000, 20000, 30000, 50000],
-                                       value=12000, format_func=lambda value: f"{value//1000} km")
-        if st.button("Find nearby railway stations", key="aio_rail_search"):
-            if not rail_place.strip():
-                st.warning("Enter a city, town or station area.")
-            else:
-                with st.spinner("Searching mapped railway stations..."):
-                    rail_stations = get_nearby_rail_stations(rail_place, rail_radius)
-                if rail_stations.empty:
-                    st.info("No mapped railway stations were returned for this search. Try a nearby city name or a larger radius.")
+        st.markdown("### Live trains between stations")
+        st.caption("Choose an origin and destination station, then search trains for a travel date. Station names are searchable in both boxes; live tracking details are available for a selected train.")
+        station_result = get_railradar_station_directory()
+        station_rows = station_result.get("stations", [])
+        if station_result.get("error"):
+            st.error(station_result["error"])
+        elif not station_rows:
+            st.warning("RailRadar did not return a station directory. Check the API key and provider availability.")
+        else:
+            station_labels = [f"{row['name']} · {row['code']}" for row in station_rows]
+            station_lookup = {f"{row['name']} · {row['code']}": row for row in station_rows}
+            with st.container(border=True):
+                st.markdown("#### Plan your rail journey")
+                from_col, swap_col, to_col = st.columns([1, 0.22, 1], vertical_alignment="bottom")
+                with from_col:
+                    from_label = st.selectbox("FROM STATION", station_labels, index=0,
+                                               key="aio_rail_from_station",
+                                               help="Type a station name or code to filter the list.")
+                with swap_col:
+                    st.markdown("<div style='height:30px'></div>", unsafe_allow_html=True)
+                    swap_rail = st.button("↔", key="aio_rail_swap", help="Swap origin and destination")
+                with to_col:
+                    to_label = st.selectbox("TO STATION", station_labels,
+                                             index=min(1, len(station_labels)-1),
+                                             key="aio_rail_to_station",
+                                             help="Type a station name or code to filter the list.")
+                travel_date = st.date_input("JOURNEY DATE", value=datetime.now().date(), key="aio_rail_date")
+                category_options = ["All trains", "Premium", "Express", "Passenger", "Special", "Local"]
+                train_category = st.selectbox("TRAIN CATEGORY", category_options, key="aio_rail_category")
+                city_wide = st.checkbox("Include other stations in both cities", value=False,
+                                        help="Expands the search to nearby stations grouped by metropolitan area.")
+                rail_search = st.button("Search trains", key="aio_rail_search", type="primary", use_container_width=True)
+            if swap_rail:
+                old_from = st.session_state.get("aio_rail_from_station")
+                old_to = st.session_state.get("aio_rail_to_station")
+                if old_from and old_to:
+                    st.session_state["aio_rail_from_station"] = old_to
+                    st.session_state["aio_rail_to_station"] = old_from
+                    st.rerun()
+            if rail_search:
+                origin_station = station_lookup[from_label]
+                destination_station = station_lookup[to_label]
+                if origin_station["code"] == destination_station["code"]:
+                    st.warning("Choose two different stations.")
                 else:
-                    st.metric("MAPPED STATIONS / HALTS", f"{len(rail_stations):,}",
-                              f"Within approximately {rail_radius//1000} km of {rail_place}")
-                    map_points(rail_stations, "latitude", "longitude",
-                               "{name}\\nType: {railway}\\nOperator: {operator}",
-                               [92, 174, 255, 200], 900)
-                    st.dataframe(
-                        rail_stations[["name", "railway", "operator", "latitude", "longitude", "map_url"]]
-                        .rename(columns={"name": "Station / stop", "railway": "OSM type",
-                                         "operator": "Operator", "latitude": "Latitude",
-                                         "longitude": "Longitude", "map_url": "OpenStreetMap"}),
-                        use_container_width=True, hide_index=True,
-                        column_config={"OpenStreetMap": st.column_config.LinkColumn("OpenStreetMap")}
-                    )
-                    st.download_button("Download station list CSV",
-                                       rail_stations.to_csv(index=False).encode("utf-8"),
-                                       "aio_nearby_rail_stations.csv", "text/csv")
-                    st.caption("Source: OpenStreetMap contributors via Overpass API. Station coverage and tagging vary by region.")
+                    category = None if train_category == "All trains" else train_category
+                    with st.spinner("Searching RailRadar for trains and live departure information..."):
+                        rail_result = get_railradar_trains_between(
+                            origin_station["code"], destination_station["code"],
+                            travel_date.isoformat(), category, city_wide, True
+                        )
+                    if rail_result.get("error"):
+                        st.error(rail_result["error"])
+                    else:
+                        rail_data = rail_result.get("data") or {}
+                        trains = rail_data.get("trains") or []
+                        st.session_state["aio_rail_last_result"] = {
+                            "origin": origin_station, "destination": destination_station,
+                            "date": travel_date.isoformat(), "trains": trains,
+                            "meta": rail_result.get("meta") or {}
+                        }
+            saved_rail = st.session_state.get("aio_rail_last_result")
+            if saved_rail:
+                st.markdown("---")
+                st.markdown(f"#### {saved_rail['origin']['name']} → {saved_rail['destination']['name']}")
+                trains = saved_rail.get("trains", [])
+                if not trains:
+                    st.info("No direct trains were returned for this station pair and date.")
+                else:
+                    st.success(f"{len(trains)} train service(s) returned · {saved_rail['date']}")
+                    rows = []
+                    for item in trains:
+                        train = item.get("train") or {}
+                        source = item.get("from") or {}
+                        target = item.get("to") or {}
+                        live = item.get("live") or {}
+                        rows.append({
+                            "Train": train.get("number", "—"),
+                            "Train name": train.get("name", "—"),
+                            "Type": train.get("type", "—"),
+                            "Departure": source.get("departure", "—"),
+                            "Arrival": target.get("arrival", "—"),
+                            "Duration (min)": item.get("duration", "—"),
+                            "Distance (km)": item.get("distance", "—"),
+                            "Live status at origin": live.get("status") or live.get("type") or "Not supplied",
+                            "Delay (min)": live.get("delayMinutes", "—"),
+                        })
+                    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+                    train_options = {
+                        f"{(item.get('train') or {}).get('number','—')} · {(item.get('train') or {}).get('name','Train')}": item
+                        for item in trains
+                    }
+                    selected_train_label = st.selectbox("SELECT A TRAIN FOR LIVE TRACKING", list(train_options),
+                                                        key="aio_rail_selected_train")
+                    selected_train_item = train_options[selected_train_label]
+                    selected_train = selected_train_item.get("train") or {}
+                    live_col, track_col = st.columns([1, 1], vertical_alignment="center")
+                    with live_col:
+                        st.caption("Live tracking is a separate provider request and uses API quota.")
+                    with track_col:
+                        track_now = st.button("Load live train status", key="aio_rail_track", use_container_width=True)
+                    if track_now:
+                        with st.spinner(f"Fetching live status for train {selected_train.get('number','')}..."):
+                            live_result = get_railradar_live_train(
+                                str(selected_train.get("number", "")), saved_rail["date"]
+                            )
+                        if live_result.get("error"):
+                            st.warning(live_result["error"])
+                        else:
+                            live_data = live_result.get("data") or {}
+                            st.session_state["aio_rail_live_detail"] = live_data
+                    live_detail = st.session_state.get("aio_rail_live_detail")
+                    if live_detail and str(live_detail.get("trainNumber")) == str(selected_train.get("number")):
+                        st.markdown("##### Live running status")
+                        lm1, lm2, lm3, lm4 = st.columns(4)
+                        with lm1:
+                            st.metric("RUN STATUS", str(live_detail.get("status", "—")).replace("-", " ").title())
+                        with lm2:
+                            delay = live_detail.get("delayMinutes")
+                            st.metric("DELAY", f"{delay} min" if delay is not None else "—")
+                        with lm3:
+                            current = live_detail.get("currentLocation") or {}
+                            st.metric("CURRENT STATION", current.get("stationName") or current.get("stationCode") or "—")
+                        with lm4:
+                            next_halt = live_detail.get("nextHalt") or {}
+                            st.metric("NEXT HALT", next_halt.get("stationName") or next_halt.get("stationCode") or "—")
+                        st.caption(f"Provider update: {live_detail.get('lastUpdatedAt','not supplied')} · Tracking mode: {live_detail.get('trackingMode','not supplied')} · isLive={live_detail.get('isLive',False)}")
+                        route_stops = live_detail.get("route") or []
+                        if route_stops:
+                            route_rows = [{
+                                "Stop": stop.get("sequence"),
+                                "Station": stop.get("stationName") or stop.get("stationCode"),
+                                "Arrival": stop.get("actualArrival") or stop.get("scheduledArrival") or "—",
+                                "Departure": stop.get("actualDeparture") or stop.get("scheduledDeparture") or "—",
+                                "Status": stop.get("status") or "—",
+                                "Delay (min)": stop.get("delayArrival", stop.get("delayDeparture", "—")),
+                                "Platform": stop.get("platform") or "—",
+                            } for stop in route_stops]
+                            st.markdown("##### Train route and stop-by-stop status")
+                            st.dataframe(pd.DataFrame(route_rows), use_container_width=True, hide_index=True)
+                        exceptions = live_detail.get("exceptions") or []
+                        if exceptions:
+                            st.warning("Provider-reported train exceptions")
+                            st.dataframe(pd.json_normalize(exceptions), use_container_width=True, hide_index=True)
+                        if not live_detail.get("isLive"):
+                            st.info("The provider returned train information, but did not mark this response as live telemetry.")
+                    st.caption(f"Source: RailRadar API · Search metadata: {saved_rail.get('meta',{}).get('timestamp','not supplied')}. Live signals depend on provider coverage and rider telemetry.")
+
 
 
 elif page=="Global Map":
