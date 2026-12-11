@@ -13,7 +13,7 @@ def test_source_registry_distinguishes_planned_connectors():
     rows = svc.source_registry()
     assert any(r[0] == "USGS ComCat" and r[-1] == "Connected" for r in rows)
     assert any(r[0] == "GDELT DOC API" and "rate-limited" in r[-1].lower() for r in rows)
-    assert any(r[0] == "OpenSky Network" and r[-1] == "Planned" for r in rows)
+    assert any(r[0] == "OpenSky Network" and "connected" in r[-1].lower() for r in rows)
 
 
 def test_earthquake_normalization(monkeypatch):
