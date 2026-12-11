@@ -55,7 +55,7 @@ with st.sidebar:
     st.markdown('<div class="aio-brand">ALL IN <span>ONE</span></div>',unsafe_allow_html=True)
     st.caption("THE ENTIRE WORLD. ONE PLATFORM.")
     st.markdown("---")
-    page=st.radio("WORKSPACE",["World News","Sports","Command Center","Transport","Global Map","Weather & Air","Earthquakes","World Economy","Global Search","Data Storage","Sources & Status","About AIO"])
+    page=st.radio("WORKSPACE",["World News","Sports","India","Command Center","Transport","Global Map","Weather & Air","Earthquakes","World Economy","Global Search","Data Storage","Sources & Status","About AIO"])
     st.markdown("---")
     st.caption("DATA PRINCIPLES")
     st.caption("• Public and permitted sources")
@@ -65,7 +65,81 @@ with st.sidebar:
     st.markdown("---")
     st.markdown('<span class="chip">PUBLIC DATA PLATFORM · 0.2</span>',unsafe_allow_html=True)
 
-if page=="Command Center":
+if page=="India":
+    header("REGIONAL INTELLIGENCE / INDIA","India, in one view.","A dedicated India workspace combining city weather, air-quality model output, national headlines, regional earthquake events and airport reference data.")
+    india_cities=["Bengaluru","Delhi","Mumbai","Chennai","Hyderabad","Kolkata","Pune"]
+    with st.spinner("Loading India public-data signals..."):
+        india_weather={city:get_weather(city) for city in india_cities}
+        india_air={city:get_air_quality(city) for city in india_cities}
+        india_news=get_news("India",10,"24h")
+        india_eq=get_earthquakes("week")
+        india_gdp=get_world_bank_indicator("IND","NY.GDP.MKTP.CD")
+        india_population=get_world_bank_indicator("IND","SP.POP.TOTL")
+    m1,m2,m3=st.columns(3)
+    with m1:
+        st.metric("Latest reported GDP",f"\${india_gdp['value']/1e12:.2f}T" if india_gdp and india_gdp.get("value") else "—",
+                  str(india_gdp.get("year")) if india_gdp else "World Bank annual series")
+    with m2:
+        st.metric("Latest reported population",f"{india_population['value']/1e9:.3f}B" if india_population and india_population.get("value") else "—",
+                  str(india_population.get("year")) if india_population else "World Bank annual series")
+    india_eq_count=0
+    if not india_eq.empty:
+        lat_values=pd.to_numeric(india_eq["latitude"],errors="coerce")
+        lon_values=pd.to_numeric(india_eq["longitude"],errors="coerce")
+        india_eq_count=int((lat_values.between(0,40)&lon_values.between(60,100)).sum())
+    with m3:
+        st.metric("Earthquakes in regional box · 7 days",f"{india_eq_count:,}","USGS event catalogue")
+    st.markdown("#### Weather and air quality across major Indian cities")
+    weather_cols=st.columns(4)
+    for index,city in enumerate(india_cities):
+        with weather_cols[index%4]:
+            weather=india_weather.get(city)
+            air=india_air.get(city)
+            if weather:
+                st.metric(city,f"{weather['temperature']} °C" if weather.get("temperature") is not None else "—",
+                          f"Humidity {weather.get('humidity','—')}% · Wind {weather.get('wind_speed','—')} km/h")
+                if air:
+                    st.caption(f"European AQI {air.get('european_aqi','—')} · PM2.5 {air.get('pm2_5','—')} µg/m³")
+            else:
+                st.metric(city,"Unavailable","Open-Meteo did not return data")
+    st.caption("Weather and air-quality values are Open-Meteo model outputs, not local ground-station measurements.")
+    left,right=st.columns([1.2,0.8],gap="large")
+    with left:
+        st.markdown("#### India headlines")
+        if india_news:
+            for item in india_news[:8]:
+                title=item.get("title") or "Untitled headline"
+                url=item.get("url")
+                st.markdown(f"**[{title}]({url})**" if url else f"**{title}**")
+                st.caption(f"{item.get('publisher') or item.get('domain') or 'Publisher'} · {item.get('seendate') or 'Date unavailable'}")
+        else:
+            st.info("No India headlines were returned for the selected feed window.")
+    with right:
+        st.markdown("#### Recent regional earthquakes")
+        if not india_eq.empty:
+            india_events=india_eq.copy()
+            india_events["lat"]=pd.to_numeric(india_events["latitude"],errors="coerce")
+            india_events["lon"]=pd.to_numeric(india_events["longitude"],errors="coerce")
+            india_events=india_events[india_events["lat"].between(0,40)&india_events["lon"].between(60,100)]
+            if not india_events.empty:
+                map_points(india_events,"lat","lon","{place}\nMagnitude: {magnitude}",[255,126,92,200],18000)
+                st.dataframe(india_events[["time_utc","magnitude","place","depth_km"]].head(12),
+                             use_container_width=True,hide_index=True)
+            else:
+                st.info("No events in the India regional bounding box were returned this week.")
+        else:
+            st.info("USGS earthquake feed is unavailable.")
+    st.markdown("#### Indian airport network")
+    india_airports=get_airports()
+    if not india_airports.empty:
+        india_airports=india_airports[india_airports["iso_country"].astype(str).str.upper()=="IN"]
+        st.caption(f"{len(india_airports):,} major/medium scheduled-service airport reference points · OurAirports")
+        st.dataframe(india_airports[["name","municipality","iata_code","icao_code"]].sort_values("name"),
+                     use_container_width=True,hide_index=True)
+    else:
+        st.info("Airport reference data is temporarily unavailable.")
+
+elif page=="Command Center":
     header("GLOBAL INTELLIGENCE / OVERVIEW","The world, in one view.","A unified workspace for public information, environmental signals, world events and economic indicators — with source transparency built in.")
     st.markdown(f'<span class="chip">SESSION · {datetime.now(timezone.utc).strftime("%d %b %Y · %H:%M UTC")}</span>',unsafe_allow_html=True)
     with st.spinner("Collecting public signals from connected providers..."):
