@@ -1,6 +1,6 @@
 # OAG Aviation Integration
 
-This guide describes the OAG aviation connectors in ALL IN ONE (AIO).
+This guide describes the OAG aviation connectors in ALL IN ONE (AIO). The By Air screen is intentionally a single route-search experience: one origin, one destination and one date. It combines direct Flight Info results with available connecting itineraries, then shows the selected itinerary and airport route on a map. Master Data remains a backend reference integration rather than a separate user-facing search tab.
 
 ## Streamlit secrets
 
