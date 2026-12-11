@@ -118,3 +118,61 @@ def test_disaster_alert_api_failure_returns_empty_frame(monkeypatch):
     assert isinstance(rows, pd.DataFrame)
     assert rows.empty
     svc.get_disaster_alerts.clear()
+
+
+
+def test_geocode_place_normalizes_result(monkeypatch):
+    payload = [{
+        "name": "Bengaluru",
+        "display_name": "Bengaluru, Karnataka, India",
+        "lat": "12.9716",
+        "lon": "77.5946",
+        "osm_type": "relation",
+        "osm_id": "123",
+    }]
+    monkeypatch.setattr(svc, "_json", lambda *args, **kwargs: payload)
+    svc.geocode_place.clear()
+    result = svc.geocode_place("Bengaluru")
+    assert result["latitude"] == 12.9716
+    assert result["longitude"] == 77.5946
+    assert result["display_name"].endswith("India")
+    svc.geocode_place.clear()
+
+
+def test_road_route_returns_distance_duration_and_geometry(monkeypatch):
+    def fake_geocode(place):
+        return {
+            "name": place, "display_name": place,
+            "latitude": 12.0 if place == "Start" else 13.0,
+            "longitude": 77.0 if place == "Start" else 78.0,
+        }
+    payload = {"routes": [{
+        "distance": 125000,
+        "duration": 9000,
+        "geometry": {"coordinates": [[77.0, 12.0], [77.5, 12.5], [78.0, 13.0]]},
+    }]}
+    monkeypatch.setattr(svc, "geocode_place", fake_geocode)
+    monkeypatch.setattr(svc, "_json", lambda *args, **kwargs: payload)
+    svc.get_road_route.clear()
+    result = svc.get_road_route("Start", "Finish")
+    assert result["distance_km"] == 125
+    assert result["duration_minutes"] == 150
+    assert len(result["coordinates"]) == 3
+    svc.get_road_route.clear()
+
+
+def test_rail_station_search_normalizes_overpass_elements(monkeypatch):
+    def fake_geocode(place):
+        return {"latitude": 12.9, "longitude": 77.6}
+    payload = {"elements": [
+        {"type": "node", "id": 42, "lat": 12.91, "lon": 77.61,
+         "tags": {"name": "Central Station", "railway": "station", "operator": "Example Rail"}}
+    ]}
+    monkeypatch.setattr(svc, "geocode_place", fake_geocode)
+    monkeypatch.setattr(svc, "_json", lambda *args, **kwargs: payload)
+    svc.get_nearby_rail_stations.clear()
+    frame = svc.get_nearby_rail_stations("Example City", 10000)
+    assert len(frame) == 1
+    assert frame.iloc[0]["name"] == "Central Station"
+    assert "openstreetmap.org/node/42" in frame.iloc[0]["map_url"]
+    svc.get_nearby_rail_stations.clear()
