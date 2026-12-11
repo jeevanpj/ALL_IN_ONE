@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 import pydeck as pdk
 from datetime import datetime, timezone
-from src.aio_services import CITY_CATALOG, get_weather, get_earthquakes, get_news, get_world_bank_indicator, get_air_quality, source_registry, SPORTS, get_sports_matches, get_airports, get_disaster_alerts
+from src.aio_services import CITY_CATALOG, get_weather, get_earthquakes, get_news, get_world_bank_indicator, get_air_quality, source_registry, SPORTS, get_sports_matches, get_airports, get_disaster_alerts, get_road_route, get_nearby_rail_stations
 from src.aio_aviation import REGIONS, get_live_aircraft, get_live_aircraft_track, get_airport_activity, search_route_flights, search_connections, search_master_data
 from src import aio_storage
 
@@ -432,14 +432,96 @@ elif page=="Transport":
                     st.info("OpenSky returned no records for the previous UTC day.")
             st.caption("A true live arrivals/departures board still requires a commercial operational-status feed. OpenSky airport records are updated in a nightly batch.")
     elif transport_mode=="By Road":
-        st.markdown("### Road intelligence")
-        st.info("Road networks, highways, live traffic flow and incident feeds are not connected yet.")
+        st.markdown("### Road route planner")
+        st.caption("Find a driving route between two places using OpenStreetMap geocoding and the public OSRM routing demo. The estimate does not include live traffic, closures or toll verification.")
+        road_left, road_right = st.columns(2)
+        with road_left:
+            road_origin = st.text_input("START LOCATION", placeholder="e.g. Bengaluru")
+        with road_right:
+            road_destination = st.text_input("DESTINATION", placeholder="e.g. Mysuru")
+        if st.button("Calculate road route", key="aio_road_route"):
+            if not road_origin.strip() or not road_destination.strip():
+                st.warning("Enter both a start location and a destination.")
+            else:
+                with st.spinner("Finding places and calculating the road route..."):
+                    road_result = get_road_route(road_origin, road_destination)
+                if not road_result:
+                    st.warning("A route could not be returned. Check the place names or try again later; the public services may be busy.")
+                else:
+                    r1, r2, r3 = st.columns(3)
+                    with r1:
+                        st.metric("ROUTE DISTANCE", f"{road_result['distance_km']:,.1f} km")
+                    with r2:
+                        st.metric("ESTIMATED DRIVE", f"{road_result['duration_minutes']/60:.1f} hr",
+                                  f"{road_result['duration_minutes']:.0f} min · routing estimate")
+                    with r3:
+                        st.metric("ROUTE POINTS", f"{len(road_result['coordinates']):,}")
+                    route_path = road_result["coordinates"]
+                    route_frame = pd.DataFrame(route_path, columns=["longitude", "latitude"])
+                    route_layers = [
+                        pdk.Layer("PathLayer", data=[{"path": route_path}],
+                                  get_path="path", get_color=[102, 230, 178, 220],
+                                  get_width=5, width_min_pixels=3, pickable=False),
+                        pdk.Layer("ScatterplotLayer",
+                                  data=pd.DataFrame([
+                                      {"longitude": route_path[0][0], "latitude": route_path[0][1], "point": "Start"},
+                                      {"longitude": route_path[-1][0], "latitude": route_path[-1][1], "point": "Destination"},
+                                  ]),
+                                  get_position="[longitude, latitude]", get_fill_color=[255, 174, 92, 230],
+                                  get_radius=700, radius_min_pixels=6, radius_max_pixels=12,
+                                  pickable=True, auto_highlight=True),
+                    ]
+                    route_view = pdk.ViewState(
+                        latitude=float(route_frame["latitude"].mean()),
+                        longitude=float(route_frame["longitude"].mean()), zoom=6, pitch=0
+                    )
+                    st.pydeck_chart(pdk.Deck(
+                        layers=route_layers, initial_view_state=route_view,
+                        map_style="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+                        tooltip={"text": "{point}"}
+                    ), use_container_width=True)
+                    st.caption(f"{road_result['origin']['display_name']} → {road_result['destination']['display_name']}")
+                    st.caption(f"Source: {road_result['provider']} · Retrieved {road_result['retrieved_at']}. Drive time is a routing estimate, not a live traffic ETA.")
+        st.markdown("---")
+        st.caption("Public-service limits apply. Please avoid automated repeated searches; this planner is intended for occasional interactive use.")
+
     elif transport_mode=="By Water":
         st.markdown("### Maritime intelligence")
         st.info("Ports and vessel tracking are not connected yet. Live vessel positions require a permitted AIS data source.")
+
     else:
-        st.markdown("### Rail intelligence")
-        st.info("Rail networks, stations and live train running status are not connected yet.")
+        st.markdown("### Rail station explorer")
+        st.caption("Search OpenStreetMap for mapped railway stations and halts around a place. This is infrastructure reference data—not train schedules, seat availability or live running status.")
+        rail_place = st.text_input("CITY / STATION AREA", placeholder="e.g. Bengaluru", key="aio_rail_place")
+        rail_radius = st.select_slider("SEARCH RADIUS", options=[3000, 5000, 10000, 12000, 20000, 30000, 50000],
+                                       value=12000, format_func=lambda value: f"{value//1000} km")
+        if st.button("Find nearby railway stations", key="aio_rail_search"):
+            if not rail_place.strip():
+                st.warning("Enter a city, town or station area.")
+            else:
+                with st.spinner("Searching mapped railway stations..."):
+                    rail_stations = get_nearby_rail_stations(rail_place, rail_radius)
+                if rail_stations.empty:
+                    st.info("No mapped railway stations were returned for this search. Try a nearby city name or a larger radius.")
+                else:
+                    st.metric("MAPPED STATIONS / HALTS", f"{len(rail_stations):,}",
+                              f"Within approximately {rail_radius//1000} km of {rail_place}")
+                    map_points(rail_stations, "latitude", "longitude",
+                               "{name}\\nType: {railway}\\nOperator: {operator}",
+                               [92, 174, 255, 200], 900)
+                    st.dataframe(
+                        rail_stations[["name", "railway", "operator", "latitude", "longitude", "map_url"]]
+                        .rename(columns={"name": "Station / stop", "railway": "OSM type",
+                                         "operator": "Operator", "latitude": "Latitude",
+                                         "longitude": "Longitude", "map_url": "OpenStreetMap"}),
+                        use_container_width=True, hide_index=True,
+                        column_config={"OpenStreetMap": st.column_config.LinkColumn("OpenStreetMap")}
+                    )
+                    st.download_button("Download station list CSV",
+                                       rail_stations.to_csv(index=False).encode("utf-8"),
+                                       "aio_nearby_rail_stations.csv", "text/csv")
+                    st.caption("Source: OpenStreetMap contributors via Overpass API. Station coverage and tagging vary by region.")
+
 
 elif page=="Global Map":
     header("GEOSPATIAL / EXPLORER","Global event map.","Explore recent USGS earthquake events and configured city reference points. This is an event explorer, not a turn-by-turn navigation service.")
