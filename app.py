@@ -262,8 +262,12 @@ elif page=="Transport":
                 st.markdown(f"#### {label_by_code.get(origin_code, origin_code)} → {label_by_code.get(destination_code, destination_code)}")
                 flight_items = saved_air.get("flights", [])
                 if not flight_items:
-                    st.info("No flights were returned for this route and date. Try another date.")
-                else:
+                    st.info("No direct flights were returned. Check the connecting itinerary options below or try another date.")
+                if saved_air.get("connection_error") and not saved_air.get("connections"):
+                    st.caption(f"Connecting itinerary feed: {saved_air['connection_error']}")
+                if saved_air.get("flight_error") and saved_air.get("connections"):
+                    st.caption(f"Direct flight feed: {saved_air['flight_error']}")
+                if flight_items or saved_air.get("connections"):
                     def flight_text(value, preferred=("local", "time", "date", "value", "utc", "name", "code", "iata", "icao", "state")):
                         if isinstance(value, dict):
                             for key in preferred:
