@@ -8,6 +8,7 @@
 - [x] USGS recent earthquake catalogue
 - [x] Google News RSS headline search with publisher links and available images
 - [x] Sports scores and fixtures for cricket, football, basketball and tennis
+- [x] India-focused dashboard for city conditions, headlines, earthquakes, economy and airport reference data
 - [x] World Bank annual indicators
 - [x] Source registry, freshness notes and CSV downloads
 
