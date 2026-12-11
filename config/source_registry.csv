@@ -12,8 +12,10 @@ SRC009,SportScore,Sports,Cricket football basketball tennis match scores and fix
 SRC010,AIO Local SQLite,Data Platform,Append-only local snapshots and ingestion history,data/aio_platform.db,Local file,On demand,Connected in MVP
 
 SRC011,OurAirports,Transport,Major and medium airports with scheduled-service reference data,https://davidmegginson.github.io/ourairports-data/airports.csv,None,86400,Connected reference data
-SRC012,OAG Flight Info API,Transport,Route schedules and flight status,https://api.oag.com/flight-instances/,Free developer key,On demand,Optional free-tier integration
+SRC012,OAG Flight Info API,Transport,Direct flight schedules and available flight status,https://api.oag.com/flight-instances/,Product-specific subscription key,900,Connected when key and entitlement are valid
 SRC014,OpenStreetMap Nominatim,Geocoding,Place-name lookup for road routes and rail station searches,https://nominatim.openstreetmap.org/search,Public service with usage policy,3600,Connected
 SRC015,OpenStreetMap routing profiles,Road transport,Car bicycle and walking route geometry and base duration estimate,https://routing.openstreetmap.de,Public service; no key,300,Connected without live traffic
 SRC016,OpenStreetMap Overpass,Rail transport,Mapped railway stations and halts near a searched place,https://overpass-api.de/api/interpreter,Public service with instance limits,1800,Connected reference data
 SRC017,RailRadar API,Rail transport,Station directory trains between stations and live train running status,https://api.railradar.in/v1,Developer API key in RAILRADAR_API_KEY secret,86400 station directory; 60 train search,Connected with provider quota and telemetry limits
+SRC018,NGA World Port Index,Water transport,Global port names country codes and coordinates,https://vcps.nga.mil/nauticalpubs-feature/rest/services/WPI/World_Port_Index_Viewer/FeatureServer/0/query,None,86400,Connected reference data
+SRC019,Facha.dev AIS,Water transport,Recent live vessel positions and AIS details around a selected port,https://api.facha.dev/v1/ship/radius,Public endpoint; IP rate limits apply,120,Connected with receiver-coverage and rate limits
