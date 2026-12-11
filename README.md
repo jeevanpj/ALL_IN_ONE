@@ -20,7 +20,8 @@ ALL IN ONE (AIO) is a unified global public-data intelligence workspace. Release
 | India | India-focused weather, air quality, headlines, regional earthquakes, GDP/population and airport reference data | Open-Meteo, Google News RSS, USGS, World Bank, OurAirports | Mixed public data |
 | World Economy | Annual GDP, population, inflation, unemployment and emissions indicators | World Bank | Historical annual statistics |
 | Global Search | Search across locally saved dataset snapshots | AIO local database | Persisted records only |
-| Data Storage | Local SQLite snapshots, ingestion history, dataset preview and CSV export | AIO local database | Persisted snapshots |\n| Sources & Status | Provider registry and freshness/usage notes | Project registry | Configuration metadata |
+| Data Storage | Local SQLite snapshots, ingestion history, dataset preview and CSV export | AIO local database | Persisted snapshots |
+| Sources & Status | Provider registry and freshness/usage notes | Project registry | Configuration metadata |
 
 ## Technology and architecture
 
@@ -75,7 +76,10 @@ GitHub repository hosting does not automatically create a live dashboard URL; a 
 - **Google News RSS:** headline search and publisher links. Google News RSS is intended for personal, non-commercial use; review applicable terms before commercial use. AIO does not reproduce full articles.
 - **SportScore:** [Sports API](https://sportscore.com/developers/) for cricket, football, basketball and tennis match listings and scores. The provider requires visible dofollow attribution, states approximately 10,000 requests per 24 hours per IP and 60-second edge caching; match coverage varies by competition.
 - **World Bank:** [Indicators API](https://datahelpdesk.worldbank.org/knowledgebase/topics/125589-developer-information). Values are annual and may be published with a reporting delay.
-- **OAG aviation APIs:** AIO includes server-side connectors for Flight Info (`OAG_SUBSCRIPTION_KEY`), Connections (`OAG_CONNECTIONS_SUBSCRIPTION_KEY`) and Master Data (`OAG_MASTER_DATA_SUBSCRIPTION_KEY`). Flight Info uses `/flight-instances/` v2; Connections uses `/connections`; Master Data lookups use `/locations`, `/carriers` and `/equipment`. The free tier published by OAG lists 1,000 Flight Info calls, 1,000 Connections calls and 100 Master Data calls per 30 days, with response caps of 10, 10 and 1 respectively. Master Data endpoint access may be separately subscribed; a key alone does not prove entitlement to every endpoint. Configure secrets in Streamlit Cloud, never in Git. See [OAG aviation integration guide](docs/OAG_AVIATION_INTEGRATION.md).\n- **OpenSky Network:** [official REST API](https://openskynetwork.github.io/opensky-api/rest.html) provides ADS-B/Mode S-derived aircraft state vectors and an experimental track endpoint. Anonymous access has daily credit limits; AIO requests bounded regions and caches results. Coverage depends on receiver visibility. OpenSky explicitly does not provide commercial schedules, delays or equivalent airport-board data. Its airport arrivals/departures endpoints are batch-updated and historical, not live.\n- **OurAirports:** airport reference information only; not operational status.\n- **Basemap:** CARTO-hosted style. Review the provider's current tile/style usage terms before scaling; do not assume unlimited free map tile access.
+- **OAG aviation APIs:** AIO includes server-side connectors for Flight Info (`OAG_SUBSCRIPTION_KEY`), Connections (`OAG_CONNECTIONS_SUBSCRIPTION_KEY`) and Master Data (`OAG_MASTER_DATA_SUBSCRIPTION_KEY`). Flight Info uses `/flight-instances/` v2; Connections uses `/connections`; Master Data lookups use `/locations`, `/carriers` and `/equipment`. The free tier published by OAG lists 1,000 Flight Info calls, 1,000 Connections calls and 100 Master Data calls per 30 days, with response caps of 10, 10 and 1 respectively. Master Data endpoint access may be separately subscribed; a key alone does not prove entitlement to every endpoint. Configure secrets in Streamlit Cloud, never in Git. See [OAG aviation integration guide](docs/OAG_AVIATION_INTEGRATION.md).
+- **OpenSky Network:** [official REST API](https://openskynetwork.github.io/opensky-api/rest.html) provides ADS-B/Mode S-derived aircraft state vectors and an experimental track endpoint. Anonymous access has daily credit limits; AIO requests bounded regions and caches results. Coverage depends on receiver visibility. OpenSky explicitly does not provide commercial schedules, delays or equivalent airport-board data. Its airport arrivals/departures endpoints are batch-updated and historical, not live.
+- **OurAirports:** airport reference information only; not operational status.
+- **Basemap:** CARTO-hosted style. Review the provider's current tile/style usage terms before scaling; do not assume unlimited free map tile access.
 
 Cache durations reduce duplicate requests (weather 15 minutes, earthquakes 2 minutes, news 10 minutes, sports 1 minute, air quality 30 minutes, World Bank 24 hours). Cache TTL is not a promise of provider freshness or uptime.
 
@@ -100,7 +104,11 @@ ALL_IN_ONE/
 └── tests/
 ```
 
-## Local data storage\n\nThe **Data Storage** page creates `data/aio_platform.db` automatically. Choose **Collect and save connected datasets** to fetch and save snapshots. The page shows ingestion runs, saved dataset previews and CSV exports. The database is excluded from Git by `.gitignore`; do not commit collected data. Set `AIO_DATABASE_PATH` to choose another local database file. The next scaling step is an externally hosted PostgreSQL database for durable cloud storage.\n\n## Tests
+## Local data storage
+
+The **Data Storage** page creates `data/aio_platform.db` automatically. Choose **Collect and save connected datasets** to fetch and save snapshots. The page shows ingestion runs, saved dataset previews and CSV exports. The database is excluded from Git by `.gitignore`; do not commit collected data. Set `AIO_DATABASE_PATH` to choose another local database file. The next scaling step is an externally hosted PostgreSQL database for durable cloud storage.
+
+## Tests
 
 Install development dependencies and run the adapter contract tests:
 
