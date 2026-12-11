@@ -243,6 +243,45 @@ def read_saved_records(dataset_id: str, limit: int = 100) -> list[dict[str, Any]
         output.append(item)
     return output
 
+
+def search_saved_records(
+    query: str,
+    dataset_id: str | None = None,
+    limit: int = 100,
+) -> list[dict[str, Any]]:
+    """Search stored dataset IDs, source names and normalized JSON payloads."""
+    term = str(query or "").strip()
+    if not term:
+        return []
+    initialize_database()
+    limit = min(max(int(limit), 1), 500)
+    pattern = f"%{term}%"
+    sql = """
+        SELECT record_id, run_id, dataset_id, collected_at_utc,
+               source_name, source_url, data_kind, payload_json
+        FROM data_records
+        WHERE (
+            dataset_id LIKE ? COLLATE NOCASE
+            OR source_name LIKE ? COLLATE NOCASE
+            OR payload_json LIKE ? COLLATE NOCASE
+        )
+    """
+    params: list[Any] = [pattern, pattern, pattern]
+    if dataset_id:
+        sql += " AND dataset_id = ?"
+        params.append(str(dataset_id))
+    sql += " ORDER BY record_id DESC LIMIT ?"
+    params.append(limit)
+
+    with get_connection() as connection:
+        rows = connection.execute(sql, params).fetchall()
+    output = []
+    for row in rows:
+        item = dict(row)
+        item["payload"] = json.loads(item.pop("payload_json"))
+        output.append(item)
+    return output
+
 def data_quality_report(stale_after_hours: int = 24) -> list[dict[str, Any]]:
     """Summarize the latest stored snapshot for each dataset.
 
